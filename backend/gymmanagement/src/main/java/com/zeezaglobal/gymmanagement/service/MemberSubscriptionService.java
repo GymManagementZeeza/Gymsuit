@@ -76,6 +76,47 @@ public class MemberSubscriptionService {
         return MemberSubscriptionResponse.fromEntity(subscription);
     }
 
+    /**
+     * Onboards a member who already belongs to the gym — their membership was paid for outside
+     * GymSuit, so the plan activates immediately and runs until the expiry date the gym sets,
+     * instead of sitting PENDING until a payment is taken. Used by the single "existing member"
+     * flow and by bulk import, where every member carries their own expiry date.
+     */
+    @Transactional
+    public MemberSubscriptionResponse subscribeWithExpiry(Long gymId, Long memberId, Long planId, LocalDate expiryDate) {
+        if (expiryDate == null) {
+            throw new BadRequestException("An expiry date is required for an existing member");
+        }
+        if (expiryDate.isBefore(LocalDate.now())) {
+            throw new BadRequestException("Expiry date " + expiryDate + " is in the past");
+        }
+        if (subscriptionRepository.findByGymIdAndMemberIdAndStatus(gymId, memberId, SubscriptionStatus.ACTIVE).isPresent()) {
+            throw new ConflictException("Member " + memberId + " already has an active subscription — cancel it first");
+        }
+        if (subscriptionRepository.findByGymIdAndMemberIdAndStatus(gymId, memberId, SubscriptionStatus.PENDING).isPresent()) {
+            throw new ConflictException("Member " + memberId + " already has a plan awaiting payment");
+        }
+        MembershipPlan plan = requireActivePlan(gymId, planId);
+        Gym gym = gymService.getGymOrThrow(gymId);
+        Member member = assertMemberInGym(gymId, memberId);
+
+        LocalDate today = LocalDate.now();
+        MemberSubscription subscription = new MemberSubscription();
+        subscription.setGym(gym);
+        subscription.setMember(member);
+        subscription.setPlan(plan);
+        subscription.setStatus(SubscriptionStatus.ACTIVE);
+        subscription.setStartDate(today);
+        subscription.setCurrentPeriodStart(today);
+        subscription.setCurrentPeriodEnd(expiryDate);
+        subscription.setAutoRenew(true);
+        subscription = subscriptionRepository.save(subscription);
+
+        eventPublisher.publishActivity(subscription.getGym().getId(), ActivityType.PLAN_ASSIGNED,
+                memberName(subscription.getMember()) + "'s " + plan.getName() + " plan is now active until " + expiryDate);
+        return MemberSubscriptionResponse.fromEntity(subscription);
+    }
+
     public MemberSubscriptionResponse cancel(Long gymId, Long memberId) {
         MemberSubscription subscription = getActiveOrThrow(gymId, memberId);
         subscription.setStatus(SubscriptionStatus.CANCELLED);

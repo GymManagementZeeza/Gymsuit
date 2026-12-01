@@ -1,4 +1,4 @@
-import { authFetch, type Gender } from "@/lib/auth";
+import { authFetch, authFetchBlob, authFetchForm, type Gender } from "@/lib/auth";
 import type { PaymentMethod } from "@/lib/memberPayments";
 
 export type Member = {
@@ -100,4 +100,49 @@ export function payJoiningFee(gymId: number, memberId: number, paymentMethod: Pa
     method: "POST",
     body: JSON.stringify({ paymentMethod, notes }),
   });
+}
+
+export type BulkImportRowError = {
+  row: number;
+  email: string;
+  message: string;
+};
+
+export type BulkImportResult = {
+  totalRows: number;
+  imported: number;
+  failed: number;
+  errors: BulkImportRowError[];
+};
+
+/** The columns a bulk-import file must have — shown in the in-app help and the template. */
+export const BULK_IMPORT_COLUMNS: { name: string; required: boolean; format: string }[] = [
+  { name: "First name", required: true, format: "Text" },
+  { name: "Last name", required: true, format: "Text" },
+  { name: "Email", required: true, format: "Must be unique — it becomes their login" },
+  { name: "Phone", required: true, format: "Text" },
+  { name: "Plan name", required: true, format: "Must match an active plan in this gym exactly" },
+  { name: "Expiry date", required: true, format: "YYYY-MM-DD, today or later" },
+  { name: "Join date", required: false, format: "YYYY-MM-DD, defaults to today" },
+  { name: "Date of birth", required: false, format: "YYYY-MM-DD" },
+  { name: "Gender", required: false, format: "Male, Female or Other" },
+  { name: "Blood group", required: false, format: "e.g. O+" },
+  { name: "Emergency contact name", required: false, format: "Text" },
+  { name: "Emergency contact phone", required: false, format: "Text" },
+];
+
+/** Uploads an Excel file of existing members — one row per member, each with their own expiry date. */
+export function bulkImportMembers(gymId: number, file: File) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return authFetchForm<BulkImportResult>(`/api/gyms/${gymId}/members/bulk-import`, formData);
+}
+
+/** Downloads the blank import file: the documented columns plus two example rows. */
+export async function downloadBulkImportTemplate(gymId: number) {
+  const blob = await authFetchBlob(`/api/gyms/${gymId}/members/bulk-import/template`);
+  if (!blob) {
+    throw new Error("Could not download the template.");
+  }
+  return blob;
 }

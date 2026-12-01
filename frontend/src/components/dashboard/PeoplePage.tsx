@@ -12,6 +12,7 @@ import {
   FlexPill,
 } from "@/components/dashboard/ui";
 import MemberFormModal from "@/components/dashboard/MemberFormModal";
+import BulkAddMembersModal from "@/components/dashboard/BulkAddMembersModal";
 import { ExpandableRow, DetailRow } from "@/components/dashboard/ExpandableRow";
 import ChangePlanModal from "@/components/dashboard/ChangePlanModal";
 import TakePaymentModal from "@/components/dashboard/TakePaymentModal";
@@ -34,7 +35,7 @@ import TeamManagerModal from "@/components/dashboard/TeamManagerModal";
 import TrainerFormModal from "@/components/dashboard/TrainerFormModal";
 import TrainerPayModal from "@/components/dashboard/TrainerPayModal";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
-import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode } from "lucide-react";
+import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload } from "lucide-react";
 
 function initials(firstName: string, lastName: string) {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
@@ -352,6 +353,7 @@ function MembersPanel() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [modalState, setModalState] = useState<"closed" | "create" | Member>("closed");
+  const [bulkAddOpen, setBulkAddOpen] = useState(false);
   const [planModalMember, setPlanModalMember] = useState<Member | null>(null);
   const [takePaymentMember, setTakePaymentMember] = useState<Member | null>(null);
   const [invoiceTarget, setInvoiceTarget] = useState<{ member: Member; subscription: MemberSubscription } | null>(null);
@@ -386,6 +388,14 @@ function MembersPanel() {
         setLatestPaidByMember(latestPaidPayments(payments));
       })
       .catch(() => {});
+  };
+
+  const refreshDirectory = () => {
+    if (!gymId) return;
+    listMembers(gymId)
+      .then(setMembers)
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not load members."));
+    refreshSubscriptions();
   };
 
   useEffect(() => {
@@ -516,6 +526,9 @@ function MembersPanel() {
           </select>
           <FlexButton variant="ghost" onClick={() => setRegistrationQrOpen(true)}>
             <QrCode className="size-4" /> Registration QR
+          </FlexButton>
+          <FlexButton variant="ghost" onClick={() => setBulkAddOpen(true)}>
+            <Upload className="size-4" /> Bulk add
           </FlexButton>
           <FlexButton variant="lime" onClick={() => setModalState("create")}>
             <Plus className="size-4" /> Add member
@@ -785,6 +798,14 @@ function MembersPanel() {
           member={modalState === "create" ? null : modalState}
           onClose={() => setModalState("closed")}
           onSaved={handleSaved}
+        />
+      )}
+
+      {bulkAddOpen && gymId && (
+        <BulkAddMembersModal
+          gymId={gymId}
+          onClose={() => setBulkAddOpen(false)}
+          onImported={refreshDirectory}
         />
       )}
 

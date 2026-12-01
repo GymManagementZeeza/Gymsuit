@@ -9,7 +9,7 @@ import ErrorBanner from "@/components/dashboard/ErrorBanner";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
 import { createMember, updateMember, payJoiningFee, type Member, type MemberInput } from "@/lib/members";
 import { listMembershipPlans, type MembershipPlan } from "@/lib/membershipPlans";
-import { subscribeMember } from "@/lib/memberSubscriptions";
+import { subscribeMember, subscribeMemberWithExpiry } from "@/lib/memberSubscriptions";
 import { paymentMethodLabel, type PaymentMethod } from "@/lib/memberPayments";
 import { getGym, type Gym } from "@/lib/gyms";
 import type { Gender } from "@/lib/auth";
@@ -203,23 +203,47 @@ function PlanStep({
   member,
   plans,
   onDone,
+  onExistingChange,
 }: {
   gymId: number;
   member: Member;
   plans: MembershipPlan[];
-  onDone: () => void;
+  onDone: (existing: boolean) => void;
+  onExistingChange: (existing: boolean) => void;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [existingMember, setExistingMember] = useState(false);
+  const [expiryDate, setExpiryDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const handleExistingChange = (checked: boolean) => {
+    setExistingMember(checked);
+    onExistingChange(checked);
+  };
 
   const handleConfirm = async () => {
     if (!selectedId) return;
+    if (existingMember) {
+      if (!expiryDate) {
+        setError("Choose the date this membership expires.");
+        return;
+      }
+      if (expiryDate < today) {
+        setError("The expiry date can't be in the past.");
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
-      await subscribeMember(gymId, member.id, selectedId);
-      onDone();
+      if (existingMember) {
+        await subscribeMemberWithExpiry(gymId, member.id, selectedId, expiryDate);
+      } else {
+        await subscribeMember(gymId, member.id, selectedId);
+      }
+      onDone(existingMember);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not assign this plan.");
       setSaving(false);
@@ -229,11 +253,37 @@ function PlanStep({
   return (
     <div className="flex flex-col gap-5 p-5">
       <p className="text-sm text-[#5a5a54]">
-        {member.firstName} {member.lastName} has been added. Every member needs a plan — choose one to finish.
-        It won&apos;t become their active plan until you take payment for it from the member list.
+        {existingMember
+          ? `${member.firstName} ${member.lastName} was already a member before this gym moved to GymSuit. Pick their plan and the date it runs to — the plan activates straight away, and no payment is taken here.`
+          : `${member.firstName} ${member.lastName} has been added. Every member needs a plan — choose one to finish. It won't become their active plan until you take payment for it from the member list.`}
       </p>
 
       <PlanPicker plans={plans} selectedId={selectedId} onSelect={setSelectedId} />
+
+      <label className="flex items-start gap-2.5 text-sm text-[#4a4a44]">
+        <input
+          type="checkbox"
+          checked={existingMember}
+          onChange={(e) => handleExistingChange(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-[#24241f]"
+        />
+        <span>Existing member — their membership was already paid for outside GymSuit</span>
+      </label>
+
+      {existingMember && (
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#76766f]">
+            Membership expires on
+          </span>
+          <input
+            type="date"
+            value={expiryDate}
+            min={today}
+            onChange={(e) => setExpiryDate(e.target.value)}
+            className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
+          />
+        </label>
+      )}
 
       {error && <ErrorBanner message={error} />}
 
@@ -244,7 +294,7 @@ function PlanStep({
           disabled={!selectedId || saving}
           className="flex h-9 items-center gap-2 bg-[#c7f36a] px-4 text-xs font-bold text-[#25251f] transition hover:bg-[#d8ff8a] disabled:opacity-60"
         >
-          {saving ? "Assigning…" : "Assign plan & finish"}
+          {saving ? "Assigning…" : existingMember ? "Add member & finish" : "Assign plan & finish"}
         </button>
       </div>
     </div>
@@ -434,6 +484,7 @@ export default function MemberFormModal({
   const isEdit = member !== null;
   const [step, setStep] = useState<"details" | "plan" | "fee">("details");
   const [createdMember, setCreatedMember] = useState<Member | null>(null);
+  const [planExisting, setPlanExisting] = useState(false);
 
   // Every member must be on a plan, so for a new member we check plans exist before letting them in.
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
@@ -457,7 +508,12 @@ export default function MemberFormModal({
     setStep("plan");
   };
 
-  const handlePlanDone = () => {
+  const handlePlanDone = (existing: boolean) => {
+    // Existing members already paid elsewhere — no joining fee, so the flow ends here.
+    if (existing) {
+      if (createdMember) onSaved(createdMember);
+      return;
+    }
     setStep("fee");
   };
 
@@ -478,7 +534,9 @@ export default function MemberFormModal({
                 : step === "details"
                   ? "New member · 1 of 3"
                   : step === "plan"
-                    ? "New member · 2 of 3"
+                    ? planExisting
+                      ? "New member · 2 of 2"
+                      : "New member · 2 of 3"
                     : "New member · 3 of 3"}
             </p>
             <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">
@@ -533,7 +591,15 @@ export default function MemberFormModal({
           (step === "details" || isEdit ? (
             <DetailsStep gymId={gymId} member={member} onSaved={handleDetailsSaved} onClose={onClose} />
           ) : step === "plan" ? (
-            createdMember && <PlanStep gymId={gymId} member={createdMember} plans={plans} onDone={handlePlanDone} />
+            createdMember && (
+              <PlanStep
+                gymId={gymId}
+                member={createdMember}
+                plans={plans}
+                onDone={handlePlanDone}
+                onExistingChange={setPlanExisting}
+              />
+            )
           ) : (
             createdMember && <JoiningFeeStep gymId={gymId} member={createdMember} onDone={handleFeeDone} />
           ))}

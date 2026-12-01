@@ -2,6 +2,7 @@ package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.dto.MemberSubscriptionResponse;
 import com.zeezaglobal.gymmanagement.dto.SubscribeRequest;
+import com.zeezaglobal.gymmanagement.dto.SubscribeWithExpiryRequest;
 import com.zeezaglobal.gymmanagement.service.MemberSubscriptionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,19 @@ public class MemberSubscriptionController {
     public ResponseEntity<MemberSubscriptionResponse> subscribe(
             @PathVariable Long gymId, @PathVariable Long memberId, @Valid @RequestBody SubscribeRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(subscriptionService.subscribe(gymId, memberId, request));
+    }
+
+    /**
+     * Adds an existing member straight onto an active plan that ends on the date the gym sets —
+     * for members who joined before the gym moved to GymSuit and already paid elsewhere.
+     */
+    @PostMapping("/existing")
+    @PreAuthorize("@security.canManageMemberBilling(#gymId, #memberId)")
+    public ResponseEntity<MemberSubscriptionResponse> subscribeExisting(
+            @PathVariable Long gymId, @PathVariable Long memberId,
+            @Valid @RequestBody SubscribeWithExpiryRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                subscriptionService.subscribeWithExpiry(gymId, memberId, request.planId(), request.expiryDate()));
     }
 
     @PutMapping("/current/cancel")

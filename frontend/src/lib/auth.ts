@@ -121,8 +121,10 @@ async function ensureFreshSession(): Promise<LoginResponse> {
 }
 
 function authHeaders(session: LoginResponse, options: RequestInit): HeadersInit {
+  // FormData sets its own multipart Content-Type with the boundary — never override it.
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   return {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     Authorization: `Bearer ${session.token}`,
     ...(options.headers ?? {}),
   };
@@ -170,6 +172,11 @@ export async function authFetch<T>(path: string, options: RequestInit = {}): Pro
     return undefined as T;
   }
   return (await res.json()) as T;
+}
+
+/** Like authFetch, but sends a FormData body (file uploads) without a JSON Content-Type. */
+export async function authFetchForm<T>(path: string, formData: FormData): Promise<T> {
+  return authFetch<T>(path, { method: "POST", body: formData });
 }
 
 /** Like authFetch, but returns the raw bytes — for authenticated images such as meal photos. */
