@@ -233,7 +233,10 @@ class HealthSyncManager(private val context: Context) {
                             totalCalories = if (cal.hasData && cal.totalKcal > 0) cal.totalKcal else null,
                             distanceMeters = if (progress.distanceKm > 0) progress.distanceKm * 1000.0 else null,
                             latestHeartRateBpm = if (hr?.hasData == true && hr.latestBpm > 0) hr.latestBpm else null,
-                            restingHeartRateBpm = null,
+                            // Health Connect has no separate resting-HR record, so the
+                            // day's minimum HR is the resting value (same definition
+                            // the Heart Rate detail screen already shows as "Resting").
+                            restingHeartRateBpm = if (hr?.hasData == true && hr.minBpm > 0) hr.minBpm else null,
                             minHeartRateBpm = if (hr?.hasData == true && hr.minBpm > 0) hr.minBpm else null,
                             maxHeartRateBpm = if (hr?.hasData == true && hr.maxBpm > 0) hr.maxBpm else null,
                             sleepDurationMinutes = if (sleep?.hasData == true && sleep.totalSleepMinutes > 0) sleep.totalSleepMinutes else null,
