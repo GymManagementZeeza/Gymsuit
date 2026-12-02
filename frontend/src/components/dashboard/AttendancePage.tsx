@@ -18,6 +18,7 @@ import { listMembers, type Member } from "@/lib/members";
 import { listActiveCheckIns, forceCheckOut, type CheckIn } from "@/lib/checkins";
 import {
   Activity,
+  AlertTriangle,
   ChevronRight,
   CircleCheck,
   Clock3,
@@ -73,6 +74,19 @@ export default function AttendancePage() {
             </FlexButton>
           }
         />
+      </div>
+      {/* Live floor is fed by check-ins from the gym's attendance system. */}
+      <div className="rounded-2xl bg-amber-50 p-4">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
+          <div>
+            <p className="text-sm font-bold text-amber-900">Live floor needs the attendance system</p>
+            <p className="mt-0.5 text-sm font-medium text-amber-800">
+              This view only shows members checked in through your gym&apos;s attendance system. If
+              your gym isn&apos;t integrated yet, the floor will stay empty.
+            </p>
+          </div>
+        </div>
       </div>
       <LiveFloor />
     </div>
