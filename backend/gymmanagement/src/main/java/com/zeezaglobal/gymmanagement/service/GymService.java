@@ -15,6 +15,7 @@ import com.zeezaglobal.gymmanagement.security.SecurityService;
 import com.zeezaglobal.gymmanagement.security.UserPrincipal;
 import com.zeezaglobal.gymmanagement.util.CurrencyCodes;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -135,6 +136,17 @@ public class GymService {
     public Gym getGymOrThrow(Long id) {
         return gymRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Gym not found with id: " + id));
+    }
+
+    /**
+     * Throws 403 unless the gym is on the Premium plan. Gates Premium-only features
+     * (bulk add, registration QR, trainers, team access) at the API level, so hiding
+     * them in the dashboard is not the only protection.
+     */
+    public void requirePremium(Long gymId) {
+        if (getGymOrThrow(gymId).effectivePlan() != GymPlan.PREMIUM) {
+            throw new AccessDeniedException("This feature needs the Premium plan.");
+        }
     }
 
     private void applyRequest(Gym gym, GymRequest request) {

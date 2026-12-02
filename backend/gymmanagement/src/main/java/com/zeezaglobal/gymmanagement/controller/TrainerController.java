@@ -2,6 +2,7 @@ package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.dto.TrainerRequest;
 import com.zeezaglobal.gymmanagement.dto.TrainerResponse;
+import com.zeezaglobal.gymmanagement.service.GymService;
 import com.zeezaglobal.gymmanagement.service.TrainerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ import java.util.List;
 public class TrainerController {
 
     private final TrainerService trainerService;
+    private final GymService gymService;
 
     @GetMapping
     @PreAuthorize("@security.hasGymAccess(#gymId)")
@@ -41,18 +43,21 @@ public class TrainerController {
     @PostMapping
     @PreAuthorize("@security.canManageTrainers(#gymId)")
     public ResponseEntity<TrainerResponse> create(@PathVariable Long gymId, @Valid @RequestBody TrainerRequest request) {
+        gymService.requirePremium(gymId);
         return ResponseEntity.status(HttpStatus.CREATED).body(trainerService.create(gymId, request));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("@security.canManageTrainer(#gymId, #id)")
     public TrainerResponse update(@PathVariable Long gymId, @PathVariable Long id, @Valid @RequestBody TrainerRequest request) {
+        gymService.requirePremium(gymId);
         return trainerService.update(gymId, id, request);
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("@security.canManageTrainers(#gymId)")
     public ResponseEntity<Void> delete(@PathVariable Long gymId, @PathVariable Long id) {
+        gymService.requirePremium(gymId);
         trainerService.delete(gymId, id);
         return ResponseEntity.noContent().build();
     }

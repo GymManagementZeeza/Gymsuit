@@ -35,7 +35,7 @@ import TeamManagerModal from "@/components/dashboard/TeamManagerModal";
 import TrainerFormModal from "@/components/dashboard/TrainerFormModal";
 import TrainerPayModal from "@/components/dashboard/TrainerPayModal";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
-import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock } from "lucide-react";
+import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock, Crown } from "lucide-react";
 
 function initials(firstName: string, lastName: string) {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
@@ -72,6 +72,29 @@ function DangerRowAction({ children, onClick }: { children: React.ReactNode; onC
   );
 }
 
+/* Shown instead of a Premium-only page (trainers, team access) on a free gym. */
+function PremiumLockedCard({ feature, description }: { feature: string; description: string }) {
+  const router = useRouter();
+  return (
+    <section className="grid gap-4">
+      <FlexCard>
+        <div className="flex flex-col items-start gap-4 p-2">
+          <FlexIconBadge tone="amber">
+            <Lock className="size-5" />
+          </FlexIconBadge>
+          <div>
+            <h2 className="text-lg font-black tracking-tight text-stone-900">{feature} is a Premium feature</h2>
+            <p className="mt-1 text-sm font-medium text-stone-500">{description}</p>
+          </div>
+          <FlexButton variant="lime" onClick={() => router.push("/dashboard/plans")}>
+            <Crown className="size-4" /> Upgrade to Premium
+          </FlexButton>
+        </div>
+      </FlexCard>
+    </section>
+  );
+}
+
 export default function PeoplePage() {
   const pathname = usePathname();
   const session = useSession();
@@ -87,6 +110,7 @@ export default function PeoplePage() {
 
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [payModalOpen, setPayModalOpen] = useState(false);
+  const [gym, setGym] = useState<Gym | null>(null);
 
   useEffect(() => {
     getCurrentUser()
@@ -94,8 +118,17 @@ export default function PeoplePage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!session?.gymId) return;
+    getGym(session.gymId)
+      .then(setGym)
+      .catch(() => {});
+  }, [session?.gymId]);
+
   const canSetPay =
     currentUser?.role === "OWNER" || (currentUser?.role === "MANAGER" && currentUser.managerScopes.includes("FINANCE"));
+  // Pay trainer is part of the trainers feature: hide it once the gym is known to be free.
+  const showPayTrainer = canSetPay && gym?.plan !== "FREE";
 
   return (
     <div className="page-enter mx-auto w-full max-w-5xl space-y-4 pb-4">
@@ -105,7 +138,7 @@ export default function PeoplePage() {
         subtitle={description}
         actions={
           trainerMode ? (
-            canSetPay && (
+            showPayTrainer && (
               <FlexButton variant="lime" onClick={() => setPayModalOpen(true)}>
                 <WalletCards className="size-4" /> Pay trainer
               </FlexButton>
@@ -113,7 +146,7 @@ export default function PeoplePage() {
           ) : undefined
         }
       />
-      {accessMode ? <AccessPanel /> : trainerMode ? <TrainerPanel /> : <MembersPanel />}
+      {accessMode ? <AccessPanel gym={gym} /> : trainerMode ? <TrainerPanel gym={gym} /> : <MembersPanel />}
 
       {payModalOpen && session?.gymId && (
         <TrainerPayModal gymId={session.gymId} onClose={() => setPayModalOpen(false)} />
@@ -349,8 +382,9 @@ function MembersPanel() {
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   const [gym, setGym] = useState<Gym | null>(null);
-  /** Bulk add and the registration QR are Premium-only; free gyms see the lock and go to Plans. */
-  const isPremium = gym?.plan === "PREMIUM";
+  /** Bulk add and the registration QR are Premium-only. The lock shows only once the plan
+   * is known, so premium gyms never flash a lock while the gym is still loading. */
+  const showPremiumLock = gym !== null && gym.plan !== "PREMIUM";
   const [trainers, setTrainers] = useState<Trainer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -529,10 +563,10 @@ function MembersPanel() {
           </select>
           <FlexButton
             variant="ghost"
-            onClick={() => (isPremium ? setRegistrationQrOpen(true) : router.push("/dashboard/plans"))}
+            onClick={() => (showPremiumLock ? router.push("/dashboard/plans") : setRegistrationQrOpen(true))}
           >
-            {isPremium ? <QrCode className="size-4" /> : <Lock className="size-4" />} Registration QR
-            {!isPremium && (
+            {showPremiumLock ? <Lock className="size-4" /> : <QrCode className="size-4" />} Registration QR
+            {showPremiumLock && (
               <FlexPill tone="amber" className="px-2 py-0.5">
                 Premium
               </FlexPill>
@@ -540,10 +574,10 @@ function MembersPanel() {
           </FlexButton>
           <FlexButton
             variant="ghost"
-            onClick={() => (isPremium ? setBulkAddOpen(true) : router.push("/dashboard/plans"))}
+            onClick={() => (showPremiumLock ? router.push("/dashboard/plans") : setBulkAddOpen(true))}
           >
-            {isPremium ? <Upload className="size-4" /> : <Lock className="size-4" />} Bulk add
-            {!isPremium && (
+            {showPremiumLock ? <Lock className="size-4" /> : <Upload className="size-4" />} Bulk add
+            {showPremiumLock && (
               <FlexPill tone="amber" className="px-2 py-0.5">
                 Premium
               </FlexPill>
@@ -891,7 +925,7 @@ function MembersPanel() {
   );
 }
 
-function TrainerPanel() {
+function TrainerPanel({ gym }: { gym: Gym | null }) {
   const session = useSession();
   const gymId = session?.gymId ?? null;
 
@@ -942,6 +976,15 @@ function TrainerPanel() {
       setRemoving(false);
     }
   };
+
+  if (gym !== null && gym.plan !== "PREMIUM") {
+    return (
+      <PremiumLockedCard
+        feature="Trainers"
+        description="Manage your coaching team — add trainers, track pay and schedules — on the Premium plan."
+      />
+    );
+  }
 
   return (
     <section className="grid gap-4 lg:grid-cols-12">
@@ -1053,7 +1096,7 @@ function TrainerPanel() {
   );
 }
 
-function AccessPanel() {
+function AccessPanel({ gym }: { gym: Gym | null }) {
   const session = useSession();
   const gymId = session?.gymId ?? null;
   const isOwner = session?.role === "OWNER";
@@ -1100,6 +1143,15 @@ function AccessPanel() {
       setRemoving(false);
     }
   };
+
+  if (gym !== null && gym.plan !== "PREMIUM") {
+    return (
+      <PremiumLockedCard
+        feature="Team access"
+        description="Invite managers and control who can do what — on the Premium plan."
+      />
+    );
+  }
 
   return (
     <section className="grid gap-4 xl:grid-cols-12">

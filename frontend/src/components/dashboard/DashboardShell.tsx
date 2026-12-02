@@ -14,6 +14,7 @@ import NotificationSheet from "@/components/dashboard/NotificationSheet";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { BUILD_INFO } from "@/generated/build-info";
+import type { LucideIcon } from "lucide-react";
 import {
   Bell,
   BookOpenCheck,
@@ -23,6 +24,7 @@ import {
   Dumbbell,
   Gauge,
   Landmark,
+  Lock,
   LockKeyhole,
   LogOut,
   Menu,
@@ -34,15 +36,17 @@ import {
   X,
 } from "lucide-react";
 
-function buildNavGroups(t: Dictionary) {
+type NavItem = { label: string; href: string; icon: LucideIcon; premium?: boolean };
+
+function buildNavGroups(t: Dictionary): { label: string; items: NavItem[] }[] {
   return [
     { label: t.nav.groups.command, items: [{ label: t.nav.overview, href: "/dashboard", icon: Gauge }] },
     {
       label: t.nav.groups.people,
       items: [
         { label: t.nav.members, href: "/dashboard/members", icon: UsersRound },
-        { label: t.nav.trainers, href: "/dashboard/trainers", icon: Dumbbell },
-        { label: t.nav.teamAccess, href: "/dashboard/team-access", icon: ShieldCheck },
+        { label: t.nav.trainers, href: "/dashboard/trainers", icon: Dumbbell, premium: true },
+        { label: t.nav.teamAccess, href: "/dashboard/team-access", icon: ShieldCheck, premium: true },
       ],
     },
     {
@@ -96,6 +100,7 @@ function NavContent({
   pathname,
   onNavigate,
   gymName,
+  gymPlan,
   roleLabel,
   displayName,
   initials,
@@ -104,6 +109,7 @@ function NavContent({
   pathname: string;
   onNavigate: () => void;
   gymName: string;
+  gymPlan: "FREE" | "PREMIUM" | null;
   roleLabel: string;
   displayName: string;
   initials: string;
@@ -111,6 +117,10 @@ function NavContent({
 }) {
   const { t } = useLanguage();
   const navGroups = buildNavGroups(t);
+  // Only show the Premium lock once the plan is known — premium gyms must
+  // never flash a lock while the gym is still loading.
+  const planKnown = gymPlan !== null;
+  const isPremium = gymPlan === "PREMIUM";
   return (
     <>
       <div className="p-4 pb-3">
@@ -150,6 +160,24 @@ function NavContent({
                 // Live count for session requests; no badge when there is nothing pending.
                 const badge =
                   item.href === "/dashboard/session-requests" ? pendingRequests : 0;
+                // Premium-only entries on a free gym point at Plans instead of the page.
+                if (item.premium === true && planKnown && !isPremium) {
+                  return (
+                    <Link
+                      key={item.label}
+                      href="/dashboard/plans"
+                      onClick={onNavigate}
+                      className="flex h-10 items-center gap-3 rounded-2xl px-3 text-[13px] font-bold text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
+                    >
+                      <Icon className="size-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                      <Lock className="ml-auto size-3.5 shrink-0" />
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
+                        Premium
+                      </span>
+                    </Link>
+                  );
+                }
                 return (
                   <Link
                     key={item.label}
@@ -214,6 +242,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
   const [navOpen, setNavOpen] = useState(false);
   const [gymName, setGymName] = useState<string | null>(null);
+  const [gymPlan, setGymPlan] = useState<"FREE" | "PREMIUM" | null>(null);
   const [pendingRequests, setPendingRequests] = useState(0);
   const [userName, setUserName] = useState<string | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -231,7 +260,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!session?.gymId) return;
     getGym(session.gymId)
-      .then((gym) => setGymName(gym.name))
+      .then((gym) => {
+        setGymName(gym.name);
+        setGymPlan(gym.plan);
+      })
       .catch(() => {});
   }, [session?.gymId]);
 
@@ -283,6 +315,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           pathname={pathname}
           onNavigate={closeNav}
           gymName={displayGymName}
+          gymPlan={gymPlan}
           roleLabel={roleLabel}
           displayName={displayName || "…"}
           initials={initials}

@@ -3,6 +3,7 @@ package com.zeezaglobal.gymmanagement.controller;
 import com.zeezaglobal.gymmanagement.dto.InviteManagerRequest;
 import com.zeezaglobal.gymmanagement.dto.ManagerAccessUpdateRequest;
 import com.zeezaglobal.gymmanagement.dto.TeamManagerResponse;
+import com.zeezaglobal.gymmanagement.service.GymService;
 import com.zeezaglobal.gymmanagement.service.TeamService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ import java.util.List;
 public class TeamController {
 
     private final TeamService teamService;
+    private final GymService gymService;
 
     @GetMapping
     @PreAuthorize("@security.canManageGym(#gymId)")
@@ -38,6 +40,7 @@ public class TeamController {
     @PreAuthorize("@security.canManageGym(#gymId)")
     public ResponseEntity<TeamManagerResponse> invite(
             @PathVariable Long gymId, @Valid @RequestBody InviteManagerRequest request) {
+        gymService.requirePremium(gymId);
         return ResponseEntity.status(HttpStatus.CREATED).body(teamService.inviteManager(gymId, request));
     }
 
@@ -45,12 +48,14 @@ public class TeamController {
     @PreAuthorize("@security.canManageGym(#gymId)")
     public TeamManagerResponse updateAccess(
             @PathVariable Long gymId, @PathVariable Long managerId, @RequestBody ManagerAccessUpdateRequest request) {
+        gymService.requirePremium(gymId);
         return teamService.updateAccess(gymId, managerId, request.scopes());
     }
 
     @DeleteMapping("/{managerId}")
     @PreAuthorize("@security.canManageGym(#gymId)")
     public ResponseEntity<Void> remove(@PathVariable Long gymId, @PathVariable Long managerId) {
+        gymService.requirePremium(gymId);
         teamService.removeManager(gymId, managerId);
         return ResponseEntity.noContent().build();
     }
