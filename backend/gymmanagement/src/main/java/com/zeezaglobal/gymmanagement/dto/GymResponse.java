@@ -19,6 +19,7 @@ public record GymResponse(
         String upiId,
         BigDecimal joiningFee,
         String joiningFeeCurrency,
+        String plan,
         ManagerResponse owner,
         List<ManagerResponse> managers
 ) {
@@ -37,6 +38,7 @@ public record GymResponse(
                 gym.getUpiId(),
                 gym.getJoiningFee(),
                 gym.getJoiningFeeCurrency(),
+                gym.effectivePlan().name(),
                 gym.getOwner() != null ? ManagerResponse.fromEntity(gym.getOwner()) : null,
                 gym.getManagers().stream().map(ManagerResponse::fromEntity).toList()
         );
@@ -46,7 +48,7 @@ public record GymResponse(
     public GymResponse withoutStaffContacts() {
         return new GymResponse(
                 id, name, addressLine, city, state, postalCode, country, phone, email, logoUrl, upiId,
-                joiningFee, joiningFeeCurrency, null, List.of()
+                joiningFee, joiningFeeCurrency, plan, null, List.of()
         );
     }
 }

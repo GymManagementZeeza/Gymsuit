@@ -19,6 +19,7 @@ import {
   BookOpenCheck,
   CalendarCheck2,
   CreditCard,
+  Crown,
   Dumbbell,
   Gauge,
   Landmark,
@@ -64,6 +65,7 @@ function buildNavGroups(t: Dictionary) {
       items: [
         { label: t.nav.staffPay, href: "/dashboard/staff-pay", icon: WalletCards },
         { label: t.nav.membershipPlans, href: "/dashboard/membership", icon: CreditCard },
+        { label: t.nav.plans, href: "/dashboard/plans", icon: Crown },
         { label: t.nav.payments, href: "/dashboard/payments", icon: Receipt },
       ],
     },
@@ -83,6 +85,7 @@ function sectionLabelFor(pathname: string, t: Dictionary): string {
     "/dashboard/live-floor": `${t.nav.groups.operations} · ${t.nav.liveFloor}`,
     "/dashboard/staff-pay": `${t.nav.groups.finance} · ${t.nav.staffPay}`,
     "/dashboard/membership": `${t.nav.groups.finance} · ${t.nav.membershipPlans}`,
+    "/dashboard/plans": `${t.nav.groups.finance} · ${t.nav.plans}`,
     "/dashboard/payments": `${t.nav.groups.finance} · ${t.nav.payments}`,
     "/dashboard/settings": `${t.nav.groups.system} · ${t.nav.settings}`,
   };

@@ -4,8 +4,10 @@ import com.zeezaglobal.gymmanagement.dto.GymRequest;
 import com.zeezaglobal.gymmanagement.dto.GymResponse;
 import com.zeezaglobal.gymmanagement.dto.GymSearchResult;
 import com.zeezaglobal.gymmanagement.entity.Gym;
+import com.zeezaglobal.gymmanagement.entity.GymPlan;
 import com.zeezaglobal.gymmanagement.entity.Manager;
 import com.zeezaglobal.gymmanagement.entity.Role;
+import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.exception.ConflictException;
 import com.zeezaglobal.gymmanagement.exception.ResourceNotFoundException;
 import com.zeezaglobal.gymmanagement.repository.GymRepository;
@@ -16,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -61,6 +64,25 @@ public class GymService {
         applyRequest(gym, request);
         GymResponse response = GymResponse.fromEntity(gymRepository.save(gym));
         gymCache.evict(id);
+        return response;
+    }
+
+    /**
+     * Sets the gym's GymSuit plan (FREE / PREMIUM). Premium is enabled manually for now —
+     * a gym upgrades by paying, and this is the switch flipped once payment is confirmed.
+     * Payment integration is still to come.
+     */
+    public GymResponse setPlan(Long gymId, String planName) {
+        final GymPlan plan;
+        try {
+            plan = GymPlan.valueOf(planName.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new BadRequestException("Unknown plan: " + planName);
+        }
+        Gym gym = getGymOrThrow(gymId);
+        gym.setPlan(plan);
+        GymResponse response = GymResponse.fromEntity(gymRepository.save(gym));
+        gymCache.evict(gymId);
         return response;
     }
 

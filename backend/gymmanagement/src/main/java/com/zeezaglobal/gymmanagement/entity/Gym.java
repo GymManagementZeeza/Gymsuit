@@ -2,6 +2,8 @@ package com.zeezaglobal.gymmanagement.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -65,6 +67,18 @@ public class Gym {
 
     @Column(length = 3)
     private String joiningFeeCurrency;
+
+    /**
+     * The gym's GymSuit plan: FREE or PREMIUM. Null on gyms created before this column existed,
+     * which means FREE — see {@link #effectivePlan()}.
+     */
+    @Enumerated(EnumType.STRING)
+    private GymPlan plan;
+
+    /** The plan in force: a null stored value means FREE. */
+    public GymPlan effectivePlan() {
+        return plan != null ? plan : GymPlan.FREE;
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "owner_id")

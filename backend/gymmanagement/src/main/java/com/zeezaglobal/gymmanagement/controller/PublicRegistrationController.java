@@ -8,6 +8,7 @@ import com.zeezaglobal.gymmanagement.dto.PublicRegisterRequest;
 import com.zeezaglobal.gymmanagement.dto.PublicRegisterResponse;
 import com.zeezaglobal.gymmanagement.dto.SubscribeRequest;
 import com.zeezaglobal.gymmanagement.entity.Gym;
+import com.zeezaglobal.gymmanagement.entity.GymPlan;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.security.AuthRateLimiter;
 import com.zeezaglobal.gymmanagement.service.GymService;
@@ -18,6 +19,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -56,6 +58,10 @@ public class PublicRegistrationController {
             @Valid @RequestBody PublicRegisterRequest request,
             HttpServletRequest httpRequest) {
         rateLimiter.check(AuthRateLimiter.Action.PUBLIC_REGISTER, request.email(), httpRequest);
+        Gym gym = gymService.getGymOrThrow(gymId);
+        if (gym.effectivePlan() != GymPlan.PREMIUM) {
+            throw new AccessDeniedException("Self-registration is a Premium feature.");
+        }
         if (!Boolean.TRUE.equals(request.waiverAccepted())
                 || request.waiverSignature() == null || request.waiverSignature().isBlank()
                 || !request.waiverSignature().startsWith("data:image/png;base64,")) {

@@ -2,7 +2,7 @@
 
 /* People pages: members, trainers, and team access in the FLEX light-mode card language. */
 import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   FlexButton,
   FlexCard,
@@ -35,7 +35,7 @@ import TeamManagerModal from "@/components/dashboard/TeamManagerModal";
 import TrainerFormModal from "@/components/dashboard/TrainerFormModal";
 import TrainerPayModal from "@/components/dashboard/TrainerPayModal";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
-import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload } from "lucide-react";
+import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock } from "lucide-react";
 
 function initials(firstName: string, lastName: string) {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
@@ -337,6 +337,7 @@ function MemberMobileCard({
 
 function MembersPanel() {
   const session = useSession();
+  const router = useRouter();
   const gymId = session?.gymId ?? null;
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -348,6 +349,8 @@ function MembersPanel() {
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   const [gym, setGym] = useState<Gym | null>(null);
+  /** Bulk add and the registration QR are Premium-only; free gyms see the lock and go to Plans. */
+  const isPremium = gym?.plan === "PREMIUM";
   const [trainers, setTrainers] = useState<Trainer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -524,11 +527,27 @@ function MembersPanel() {
               </option>
             ))}
           </select>
-          <FlexButton variant="ghost" onClick={() => setRegistrationQrOpen(true)}>
-            <QrCode className="size-4" /> Registration QR
+          <FlexButton
+            variant="ghost"
+            onClick={() => (isPremium ? setRegistrationQrOpen(true) : router.push("/dashboard/plans"))}
+          >
+            {isPremium ? <QrCode className="size-4" /> : <Lock className="size-4" />} Registration QR
+            {!isPremium && (
+              <FlexPill tone="amber" className="px-2 py-0.5">
+                Premium
+              </FlexPill>
+            )}
           </FlexButton>
-          <FlexButton variant="ghost" onClick={() => setBulkAddOpen(true)}>
-            <Upload className="size-4" /> Bulk add
+          <FlexButton
+            variant="ghost"
+            onClick={() => (isPremium ? setBulkAddOpen(true) : router.push("/dashboard/plans"))}
+          >
+            {isPremium ? <Upload className="size-4" /> : <Lock className="size-4" />} Bulk add
+            {!isPremium && (
+              <FlexPill tone="amber" className="px-2 py-0.5">
+                Premium
+              </FlexPill>
+            )}
           </FlexButton>
           <FlexButton variant="lime" onClick={() => setModalState("create")}>
             <Plus className="size-4" /> Add member

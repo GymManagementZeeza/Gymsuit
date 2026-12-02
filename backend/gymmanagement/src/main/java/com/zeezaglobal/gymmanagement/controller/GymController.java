@@ -1,6 +1,7 @@
 package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.dto.GymRequest;
+import com.zeezaglobal.gymmanagement.dto.GymPlanRequest;
 import com.zeezaglobal.gymmanagement.dto.GymResponse;
 import com.zeezaglobal.gymmanagement.dto.GymSearchResult;
 import com.zeezaglobal.gymmanagement.service.GymService;
@@ -56,6 +57,16 @@ public class GymController {
     @PreAuthorize("@security.canManageGym(#id)")
     public GymResponse update(@PathVariable Long id, @Valid @RequestBody GymRequest request) {
         return gymService.update(id, request);
+    }
+
+    /**
+     * Sets the gym's GymSuit plan (FREE / PREMIUM). Owner/manager only — this is the switch
+     * flipped once a gym has paid for Premium; there is no self-serve payment yet.
+     */
+    @PostMapping("/{gymId}/plan")
+    @PreAuthorize("@security.canManageGym(#gymId)")
+    public GymResponse setPlan(@PathVariable Long gymId, @Valid @RequestBody GymPlanRequest request) {
+        return gymService.setPlan(gymId, request.plan());
     }
 
     @DeleteMapping("/{id}")

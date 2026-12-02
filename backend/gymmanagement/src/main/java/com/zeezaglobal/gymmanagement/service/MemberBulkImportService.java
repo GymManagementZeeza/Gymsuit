@@ -4,6 +4,8 @@ import com.zeezaglobal.gymmanagement.dto.BulkImportResult;
 import com.zeezaglobal.gymmanagement.dto.MemberRequest;
 import com.zeezaglobal.gymmanagement.dto.MembershipPlanResponse;
 import com.zeezaglobal.gymmanagement.entity.Gender;
+import com.zeezaglobal.gymmanagement.entity.Gym;
+import com.zeezaglobal.gymmanagement.entity.GymPlan;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.Cell;
@@ -14,6 +16,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
@@ -65,7 +68,10 @@ public class MemberBulkImportService {
     private final TransactionTemplate transactionTemplate;
 
     public BulkImportResult importMembers(Long gymId, MultipartFile file) {
-        gymService.getGymOrThrow(gymId);
+        Gym gym = gymService.getGymOrThrow(gymId);
+        if (gym.effectivePlan() != GymPlan.PREMIUM) {
+            throw new AccessDeniedException("Bulk add is a Premium feature.");
+        }
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Choose an Excel file to upload");
         }

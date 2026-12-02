@@ -14,6 +14,8 @@ export type Gym = {
   upiId: string | null;
   joiningFee: number | null;
   joiningFeeCurrency: string | null;
+  /** The gym's GymSuit plan: FREE or PREMIUM. Bulk add and the registration QR are Premium-only. */
+  plan: "FREE" | "PREMIUM";
 };
 
 export function getGym(gymId: number) {
