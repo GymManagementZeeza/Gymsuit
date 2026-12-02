@@ -1,5 +1,6 @@
 package com.zeezaglobal.gymmanagement.controller;
 
+import com.zeezaglobal.gymmanagement.service.DatabaseBackupTask;
 import com.zeezaglobal.gymmanagement.service.DatabaseExportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -8,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,6 +44,7 @@ public class BackupController {
             DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm");
 
     private final DatabaseExportService databaseExportService;
+    private final DatabaseBackupTask databaseBackupTask;
 
     @GetMapping("/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
@@ -57,5 +60,17 @@ public class BackupController {
                 .build());
         headers.setContentLength(zip.length);
         return ResponseEntity.ok().headers(headers).body(zip);
+    }
+
+    /**
+     * Runs the nightly backup job on demand — the same work the 02:00 IST schedule does
+     * (export, save locally, upload to Drive, prune old copies). Returns a one-line
+     * summary, so it doubles as the way to verify the Drive setup right after
+     * configuring it.
+     */
+    @PostMapping("/run-now")
+    @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    public ResponseEntity<String> runBackupNow() {
+        return ResponseEntity.ok(databaseBackupTask.run());
     }
 }
