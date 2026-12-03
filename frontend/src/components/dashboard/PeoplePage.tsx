@@ -1,7 +1,8 @@
 "use client";
 
 /* People pages: members, trainers, and team access in the FLEX light-mode card language. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import {
   FlexButton,
@@ -35,7 +36,7 @@ import TeamManagerModal from "@/components/dashboard/TeamManagerModal";
 import TrainerFormModal from "@/components/dashboard/TrainerFormModal";
 import TrainerPayModal from "@/components/dashboard/TrainerPayModal";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
-import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock, Crown } from "lucide-react";
+import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock, Crown, Ellipsis } from "lucide-react";
 
 function initials(firstName: string, lastName: string) {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
@@ -45,6 +46,97 @@ function scopeSummary(scopes: TeamManager["scopes"]) {
   if (scopes.length === 0) return "Staff & members";
   const labels: Record<TeamManager["scopes"][number], string> = { FINANCE: "Finance", SETTINGS: "Settings", TRAINERS: "Trainers" };
   return `Staff & members + ${scopes.map((s) => labels[s]).join(", ")}`;
+}
+
+type RowMenuItem = { label: string; onClick: () => void };
+
+/*
+ * "More" overflow menu for table rows. Rendered in a portal with fixed
+ * positioning so the scrolling table never clips it; closes on outside
+ * click, Escape, scroll or resize.
+ */
+function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+  const [pos, setPos] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pos) return;
+    const onPointer = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      setPos(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPos(null);
+      buttonRef.current?.focus();
+    };
+    const close = () => setPos(null);
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [pos]);
+
+  const toggle = () => {
+    if (pos || !buttonRef.current) return setPos(null);
+    const rect = buttonRef.current.getBoundingClientRect();
+    const right = window.innerWidth - rect.right;
+    setPos(
+      rect.bottom + 48 * items.length + 16 > window.innerHeight
+        ? { right, bottom: window.innerHeight - rect.top + 6 }
+        : { right, top: rect.bottom + 6 },
+    );
+  };
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={pos !== null}
+        className="grid size-9 shrink-0 place-items-center rounded-2xl bg-stone-100 text-stone-700 transition hover:bg-stone-200"
+      >
+        <Ellipsis className="size-4" />
+      </button>
+      {pos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: "fixed", right: pos.right, top: pos.top, bottom: pos.bottom }}
+            className="z-50 min-w-[160px] overflow-hidden rounded-2xl border border-stone-100 bg-white py-1.5 shadow-[0_8px_28px_rgba(20,20,16,0.14)]"
+          >
+            {items.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPos(null);
+                  item.onClick();
+                }}
+                className="block w-full px-4 py-2.5 text-left text-xs font-bold text-stone-700 transition hover:bg-stone-100 focus:bg-stone-100 focus:outline-none"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
 }
 
 /* Small rounded action chip used in rows and tables. */
@@ -661,6 +753,42 @@ function MembersPanel() {
                   <td className="whitespace-nowrap px-4 py-4 text-xs text-stone-500">
                     <p>{member.phone}</p>
                     {member.email && <p className="mt-0.5">{member.email}</p>}
+                    {(member.phone || member.email) && (
+                      <div className="mt-2 flex items-center gap-1.5">
+                        {member.phone && (
+                          <a
+                            href={`tel:${member.phone}`}
+                            className="grid size-7 shrink-0 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100"
+                            title={`Call ${member.firstName} (${member.phone})`}
+                            aria-label={`Call ${member.firstName}`}
+                          >
+                            <Phone className="size-3" />
+                          </a>
+                        )}
+                        {member.phone && (
+                          <a
+                            href={`https://wa.me/${member.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hi ${member.firstName}, we missed seeing you at the gym! Let us know if you need help renewing your membership.`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="grid size-7 shrink-0 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100"
+                            title={`WhatsApp ${member.firstName} (${member.phone})`}
+                            aria-label={`WhatsApp ${member.firstName}`}
+                          >
+                            <MessageCircle className="size-3" />
+                          </a>
+                        )}
+                        {member.email && (
+                          <a
+                            href={`mailto:${member.email}?subject=We%20miss%20you%20at%20the%20gym!`}
+                            className="grid size-7 shrink-0 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100"
+                            title={`Email ${member.firstName} (${member.email})`}
+                            aria-label={`Email ${member.firstName}`}
+                          >
+                            <Mail className="size-3" />
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-4">
                     {subscription ? (
@@ -722,58 +850,23 @@ function MembersPanel() {
                     }`}
                   >
                     <div className="flex items-center justify-end gap-2">
-                      {member.phone && (
-                        <a
-                          href={`tel:${member.phone}`}
-                          className="grid size-9 shrink-0 place-items-center rounded-2xl border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100"
-                          title={`Call ${member.firstName} (${member.phone})`}
-                        >
-                          <Phone className="size-3.5" />
-                        </a>
-                      )}
-                      {member.phone && (
-                        <a
-                          href={`https://wa.me/${member.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hi ${member.firstName}, we missed seeing you at the gym! Let us know if you need help renewing your membership.`)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="grid size-9 shrink-0 place-items-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100"
-                          title={`WhatsApp ${member.firstName} (${member.phone})`}
-                        >
-                          <MessageCircle className="size-3.5" />
-                        </a>
-                      )}
-                      {member.email && (
-                        <a
-                          href={`mailto:${member.email}?subject=We%20miss%20you%20at%20the%20gym!`}
-                          className="grid size-9 shrink-0 place-items-center rounded-2xl border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100"
-                          title={`Email ${member.firstName} (${member.email})`}
-                        >
-                          <Mail className="size-3.5" />
-                        </a>
-                      )}
                       {pending && (
                         <RowAction onClick={() => setTakePaymentMember(member)}>Take payment</RowAction>
                       )}
-                      {invoiceSub && (
-                        <RowAction onClick={() => setInvoiceTarget({ member, subscription: invoiceSub })}>
-                          Invoice
-                        </RowAction>
-                      )}
-                      {latestPaid && receiptSub && (
-                        <RowAction onClick={() => setReceiptTarget({ member, subscription: receiptSub, payment: latestPaid })}>
-                          Receipt
-                        </RowAction>
-                      )}
-                      <RowAction onClick={() => setPlanModalMember(member)}>Plan</RowAction>
                       <RowAction onClick={() => setModalState(member)}>Edit</RowAction>
-                      <button
-                        type="button"
-                        className="grid size-9 shrink-0 place-items-center rounded-2xl bg-black/[0.07] text-stone-800 transition hover:bg-black/[0.12]"
-                        aria-label={`Notify ${member.firstName} ${member.lastName}`}
-                        onClick={() => setNotifyMemberTarget(member)}
-                      >
-                        <BellRing className="size-4" />
-                      </button>
+                      <RowMenu
+                        label={`More actions for ${member.firstName} ${member.lastName}`}
+                        items={[
+                          ...(invoiceSub
+                            ? [{ label: "Invoice", onClick: () => setInvoiceTarget({ member, subscription: invoiceSub }) }]
+                            : []),
+                          ...(latestPaid && receiptSub
+                            ? [{ label: "Receipt", onClick: () => setReceiptTarget({ member, subscription: receiptSub, payment: latestPaid }) }]
+                            : []),
+                          { label: "Change plan", onClick: () => setPlanModalMember(member) },
+                          { label: "Notify", onClick: () => setNotifyMemberTarget(member) },
+                        ]}
+                      />
                     </div>
                   </td>
                 </tr>
