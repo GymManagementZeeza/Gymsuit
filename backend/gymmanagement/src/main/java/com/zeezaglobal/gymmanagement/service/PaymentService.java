@@ -88,7 +88,7 @@ public class PaymentService {
         }
 
         List<Payment> payments = switch (user.getRole()) {
-            case ADMIN, OWNER -> paymentRepository.findAllByGymIdOrderByPeriodStartDesc(gymId);
+            case ADMIN, SUPER_ADMIN, OWNER -> paymentRepository.findAllByGymIdOrderByPeriodStartDesc(gymId);
             case TRAINER -> paymentRepository.findAllByGymIdAndTrainerIdOrderByPeriodStartDesc(gymId, user.getTrainerId());
             case MANAGER -> paymentRepository.findAllByGymIdAndManagerIdOrderByPeriodStartDesc(gymId, user.getManagerId());
             case MEMBER -> throw new BadRequestException("Members do not have payment records");

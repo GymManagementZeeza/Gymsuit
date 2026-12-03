@@ -116,7 +116,7 @@ public class UserService {
         user.setEnabled(true);
 
         switch (request.role()) {
-            case ADMIN -> {
+            case ADMIN, SUPER_ADMIN -> {
                 if (request.gymId() != null || request.trainerId() != null || request.memberId() != null) {
                     throw new BadRequestException("Admin users must not be associated with a gym, trainer, or member");
                 }

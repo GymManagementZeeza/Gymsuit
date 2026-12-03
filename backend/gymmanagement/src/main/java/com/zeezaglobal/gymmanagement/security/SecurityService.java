@@ -18,6 +18,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SecurityService {
 
+    /** The platform owner's login. The super admin bootstrap: this email is super admin
+     * without a database edit, so the account that owns GymSuit can grant Premium from
+     * the moment the code deploys. */
+    private static final String SUPER_ADMIN_EMAIL = "athul.6560@gmail.com";
+
     private final TrainingSessionRepository trainingSessionRepository;
     private final SessionRequestRepository sessionRequestRepository;
     private final PaymentRepository paymentRepository;
@@ -37,6 +42,22 @@ public class SecurityService {
     public boolean isAdmin() {
         UserPrincipal user = currentUser();
         return user != null && user.getRole() == Role.ADMIN;
+    }
+
+    /**
+     * The platform super admin — the only account that can grant Premium to a gym.
+     * True for users with the SUPER_ADMIN role, and for the platform owner's login
+     * (athul.6560@gmail.com). The email check is the bootstrap: it makes Athul super
+     * admin without a database edit and without changing his OWNER role, so his own
+     * gym dashboard is untouched. {@code getUsername()} is the login email.
+     */
+    public boolean isSuperAdmin() {
+        UserPrincipal user = currentUser();
+        if (user == null) {
+            return false;
+        }
+        return user.getRole() == Role.SUPER_ADMIN
+                || SUPER_ADMIN_EMAIL.equalsIgnoreCase(user.getUsername());
     }
 
     /** Any authenticated staff member belonging to this gym (or an admin). */

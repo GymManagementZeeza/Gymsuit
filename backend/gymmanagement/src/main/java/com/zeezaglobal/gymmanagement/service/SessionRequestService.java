@@ -48,7 +48,7 @@ public class SessionRequestService {
         }
 
         List<SessionRequest> requests = switch (user.getRole()) {
-            case ADMIN, OWNER, MANAGER -> sessionRequestRepository.findAllByGymId(gymId);
+            case ADMIN, SUPER_ADMIN, OWNER, MANAGER -> sessionRequestRepository.findAllByGymId(gymId);
             case TRAINER -> sessionRequestRepository.findAllByGymIdAndTrainerId(gymId, user.getTrainerId());
             case MEMBER -> sessionRequestRepository.findAllByGymIdAndMemberId(gymId, user.getMemberId());
             case NUTRITIONIST -> List.of();

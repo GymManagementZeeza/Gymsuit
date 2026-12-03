@@ -60,11 +60,12 @@ public class GymController {
     }
 
     /**
-     * Sets the gym's GymSuit plan (FREE / PREMIUM). Owner/manager only — this is the switch
-     * flipped once a gym has paid for Premium; there is no self-serve payment yet.
+     * Sets the gym's GymSuit plan (FREE / PREMIUM). Super admin only — only the platform
+     * owner's token (athul.6560@gmail.com) can grant Premium; gym owners and managers
+     * cannot upgrade themselves. This is the switch flipped once a gym has paid.
      */
     @PostMapping("/{gymId}/plan")
-    @PreAuthorize("@security.canManageGym(#gymId)")
+    @PreAuthorize("@security.isSuperAdmin()")
     public GymResponse setPlan(@PathVariable Long gymId, @Valid @RequestBody GymPlanRequest request) {
         return gymService.setPlan(gymId, request.plan());
     }
