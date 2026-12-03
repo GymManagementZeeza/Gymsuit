@@ -615,7 +615,7 @@ function MembersPanel() {
                 <th className="px-4 py-3 font-bold">Next payment</th>
                 <th className="px-4 py-3 font-bold">Joined</th>
                 <th className="px-4 py-3 font-bold">Waiver</th>
-                <th className="px-5 py-3" />
+                <th className="sticky right-0 bg-[#fafaf9] px-5 py-3" />
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
@@ -627,8 +627,8 @@ function MembersPanel() {
                 const receiptSub = subscription ?? pending;
                 const latestPaid = latestPaidByMember[member.id];
                 return (
-                <tr className={`transition ${hasNoActivePlan ? "bg-[#ffe3e3]/40 hover:bg-[#ffe3e3]/70" : "hover:bg-stone-50"}`} key={member.id}>
-                  <td className="px-5 py-4">
+                <tr className={`group transition ${hasNoActivePlan ? "bg-[#ffe3e3]/40 hover:bg-[#ffe3e3]/70" : "hover:bg-stone-50"}`} key={member.id}>
+                  <td className="min-w-[220px] px-5 py-4">
                     <div className="flex items-center gap-3">
                       <div className="relative shrink-0">
                         <span
@@ -644,8 +644,8 @@ function MembersPanel() {
                         )}
                       </div>
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="text-sm font-bold text-stone-900">
+                        <div className="flex flex-col items-start gap-1">
+                          <p className="whitespace-nowrap text-sm font-bold text-stone-900">
                             {member.firstName} {member.lastName}
                           </p>
                           {hasNoActivePlan && (
@@ -658,22 +658,22 @@ function MembersPanel() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-4 text-xs text-stone-500">
+                  <td className="whitespace-nowrap px-4 py-4 text-xs text-stone-500">
                     <p>{member.phone}</p>
                     {member.email && <p className="mt-0.5">{member.email}</p>}
                   </td>
                   <td className="px-4 py-4">
                     {subscription ? (
                       <>
-                        <p className="text-sm font-semibold text-stone-900">{subscription.planName}</p>
+                        <p className="whitespace-nowrap text-sm font-semibold text-stone-900">{subscription.planName}</p>
                         <p className="mt-0.5 text-[11px] text-stone-500">
                           {subscription.planCurrency} {subscription.planPrice}
                         </p>
                       </>
                     ) : pending ? (
                       <>
-                        <p className="text-sm font-semibold text-stone-900">{pending.planName}</p>
-                        <FlexPill tone="amber">Awaiting payment</FlexPill>
+                        <p className="whitespace-nowrap text-sm font-semibold text-stone-900">{pending.planName}</p>
+                        <FlexPill tone="amber" className="mt-1 whitespace-nowrap">Awaiting payment</FlexPill>
                       </>
                     ) : (
                       <div className="flex items-center gap-1.5">
@@ -710,13 +710,17 @@ function MembersPanel() {
                       <span className="text-xs text-stone-500">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-4 text-xs text-stone-500">{member.joinDate}</td>
+                  <td className="whitespace-nowrap px-4 py-4 text-xs text-stone-500">{member.joinDate}</td>
                   <td className="px-4 py-4">
                     <FlexPill tone={member.waiverAccepted ? "lime" : "amber"}>
                       {member.waiverAccepted ? "Accepted" : "Missing"}
                     </FlexPill>
                   </td>
-                  <td className="px-5 py-4">
+                  <td
+                    className={`sticky right-0 z-[1] px-5 py-4 shadow-[-10px_0_12px_-10px_rgba(20,20,16,0.18)] transition ${
+                      hasNoActivePlan ? "bg-[#fff4f4] group-hover:bg-[#ffebeb]" : "bg-white group-hover:bg-stone-50"
+                    }`}
+                  >
                     <div className="flex items-center justify-end gap-2">
                       {member.phone && (
                         <a
