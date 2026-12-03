@@ -110,6 +110,20 @@ public class AdminService {
         return UserResponse.fromEntity(userRepository.save(user));
     }
 
+    /**
+     * Permanently deletes a user login. The gym, its members and all its data stay —
+     * only the login is removed. The super admin cannot delete his own account.
+     */
+    public void deleteUser(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+        UserPrincipal current = securityService.currentUser();
+        if (current != null && user.getId().equals(current.getUserId())) {
+            throw new BadRequestException("You cannot delete your own account");
+        }
+        userRepository.delete(user);
+    }
+
     /** Records a trainer/manager payment for any gym, on the super admin's authority. */
     public PaymentResponse createPayment(Long gymId, PaymentRequest request) {
         return paymentService.create(gymId, request);

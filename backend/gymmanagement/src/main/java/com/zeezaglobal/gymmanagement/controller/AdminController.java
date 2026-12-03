@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -74,6 +75,13 @@ public class AdminController {
     @PostMapping("/users/{userId}/enable")
     public UserResponse enableUser(@PathVariable Long userId) {
         return adminService.setUserEnabled(userId, true);
+    }
+
+    /** Permanently deletes a user's login. The gym and its data stay — only the login is removed. */
+    @DeleteMapping("/users/{userId}")
+    public ResponseEntity<Void> deleteUser(@PathVariable Long userId) {
+        adminService.deleteUser(userId);
+        return ResponseEntity.noContent().build();
     }
 
     /** Records a trainer/manager payment for any gym (same body as the gym's own payment endpoint). */
