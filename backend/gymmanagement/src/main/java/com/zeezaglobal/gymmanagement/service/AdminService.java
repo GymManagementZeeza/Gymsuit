@@ -49,6 +49,8 @@ import com.zeezaglobal.gymmanagement.repository.WorkoutRecordRepository;
 import com.zeezaglobal.gymmanagement.security.SecurityService;
 import com.zeezaglobal.gymmanagement.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -66,6 +68,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AdminService {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminService.class);
 
     private final GymRepository gymRepository;
     private final UserRepository userRepository;
@@ -196,11 +200,19 @@ public class AdminService {
      * admin's own account can never be purged.
      */
     public List<PurgeResult> purge(List<AdminPurgeRequest.PurgeTarget> targets) {
+        log.info("Super admin purge requested for {} accounts: {}", targets.size(),
+                targets.stream().map(AdminPurgeRequest.PurgeTarget::email).toList());
         List<PurgeResult> results = new ArrayList<>();
         for (AdminPurgeRequest.PurgeTarget target : targets) {
             List<String> deleted = new ArrayList<>();
             List<String> failed = new ArrayList<>();
-            purgeOne(target, deleted, failed);
+            try {
+                purgeOne(target, deleted, failed);
+            } catch (Exception e) {
+                // One bad target (e.g. a duplicate email match) must never abort the whole batch.
+                failed.add("purge failed: " + rootMessage(e));
+            }
+            log.info("Purge {}: deleted={} failed={}", target.email(), deleted, failed);
             results.add(new PurgeResult(target.email(), deleted, failed));
         }
         return results;
