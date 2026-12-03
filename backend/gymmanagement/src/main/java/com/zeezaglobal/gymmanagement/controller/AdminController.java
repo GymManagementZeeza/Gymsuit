@@ -1,12 +1,14 @@
 package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.dto.AdminGymResponse;
+import com.zeezaglobal.gymmanagement.dto.AdminPurgeRequest;
 import com.zeezaglobal.gymmanagement.dto.AdminStatsResponse;
 import com.zeezaglobal.gymmanagement.dto.CashPaymentRequest;
 import com.zeezaglobal.gymmanagement.dto.MemberPaymentResponse;
 import com.zeezaglobal.gymmanagement.dto.PaymentRequest;
 import com.zeezaglobal.gymmanagement.dto.PaymentResponse;
 import com.zeezaglobal.gymmanagement.dto.PaymentStatusUpdateRequest;
+import com.zeezaglobal.gymmanagement.dto.PurgeResult;
 import com.zeezaglobal.gymmanagement.dto.UserResponse;
 import com.zeezaglobal.gymmanagement.entity.Role;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
@@ -82,6 +84,17 @@ public class AdminController {
     public ResponseEntity<Void> deleteUser(@PathVariable Long userId) {
         adminService.deleteUser(userId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Purges everything belonging to the given accounts — member/trainer/manager records
+     * plus all linked data. For cleaning up after a login was already deleted: each
+     * target carries the email the records were created with, and the deleted login's
+     * user id when known. The super admin's own account can never be purged.
+     */
+    @PostMapping("/purge")
+    public List<PurgeResult> purge(@Valid @RequestBody AdminPurgeRequest request) {
+        return adminService.purge(request.targets());
     }
 
     /** Records a trainer/manager payment for any gym (same body as the gym's own payment endpoint). */

@@ -13,4 +13,6 @@ public interface TrainerRepository extends JpaRepository<Trainer, Long> {
     Optional<Trainer> findByIdAndGymId(Long id, Long gymId);
 
     long countByGymId(Long gymId);
+
+    Optional<Trainer> findByEmail(String email);
 }

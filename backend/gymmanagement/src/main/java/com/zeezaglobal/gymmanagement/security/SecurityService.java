@@ -60,6 +60,11 @@ public class SecurityService {
                 || SUPER_ADMIN_EMAIL.equalsIgnoreCase(user.getUsername());
     }
 
+    /** True for the platform owner's login — the one account the purge must never touch. */
+    public boolean isSuperAdminEmail(String email) {
+        return email != null && SUPER_ADMIN_EMAIL.equalsIgnoreCase(email);
+    }
+
     /** Any authenticated staff member belonging to this gym (or an admin). */
     public boolean hasGymAccess(Long gymId) {
         UserPrincipal user = currentUser();

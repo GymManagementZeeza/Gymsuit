@@ -1,28 +1,57 @@
 package com.zeezaglobal.gymmanagement.service;
 
 import com.zeezaglobal.gymmanagement.dto.AdminGymResponse;
+import com.zeezaglobal.gymmanagement.dto.AdminPurgeRequest;
 import com.zeezaglobal.gymmanagement.dto.AdminStatsResponse;
 import com.zeezaglobal.gymmanagement.dto.CashPaymentRequest;
 import com.zeezaglobal.gymmanagement.dto.MemberPaymentResponse;
 import com.zeezaglobal.gymmanagement.dto.PaymentRequest;
 import com.zeezaglobal.gymmanagement.dto.PaymentResponse;
 import com.zeezaglobal.gymmanagement.dto.PaymentStatusUpdateRequest;
+import com.zeezaglobal.gymmanagement.dto.PurgeResult;
 import com.zeezaglobal.gymmanagement.dto.UserResponse;
 import com.zeezaglobal.gymmanagement.entity.Gym;
 import com.zeezaglobal.gymmanagement.entity.GymPlan;
+import com.zeezaglobal.gymmanagement.entity.Manager;
+import com.zeezaglobal.gymmanagement.entity.Member;
 import com.zeezaglobal.gymmanagement.entity.Role;
+import com.zeezaglobal.gymmanagement.entity.Trainer;
 import com.zeezaglobal.gymmanagement.entity.User;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.exception.ResourceNotFoundException;
+import com.zeezaglobal.gymmanagement.repository.ChallengeDailyProgressRepository;
+import com.zeezaglobal.gymmanagement.repository.ChallengeParticipantRepository;
+import com.zeezaglobal.gymmanagement.repository.DailyHealthRecordRepository;
+import com.zeezaglobal.gymmanagement.repository.FoodIntakeRepository;
+import com.zeezaglobal.gymmanagement.repository.GymManagerAccessRepository;
 import com.zeezaglobal.gymmanagement.repository.GymRepository;
+import com.zeezaglobal.gymmanagement.repository.HealthCanonicalRecordRepository;
+import com.zeezaglobal.gymmanagement.repository.HealthDeviceRepository;
+import com.zeezaglobal.gymmanagement.repository.HealthRawRecordRepository;
+import com.zeezaglobal.gymmanagement.repository.HealthRecordTombstoneRepository;
+import com.zeezaglobal.gymmanagement.repository.HealthSourcePreferenceRepository;
+import com.zeezaglobal.gymmanagement.repository.HealthUserSyncStateRepository;
+import com.zeezaglobal.gymmanagement.repository.ManagerCompensationRepository;
+import com.zeezaglobal.gymmanagement.repository.ManagerRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberRepository;
+import com.zeezaglobal.gymmanagement.repository.OtpCodeRepository;
+import com.zeezaglobal.gymmanagement.repository.PaymentRepository;
+import com.zeezaglobal.gymmanagement.repository.RefreshTokenRepository;
+import com.zeezaglobal.gymmanagement.repository.SessionRequestRepository;
+import com.zeezaglobal.gymmanagement.repository.StepBadgeRepository;
+import com.zeezaglobal.gymmanagement.repository.TrainerCompensationRepository;
+import com.zeezaglobal.gymmanagement.repository.TrainerInviteRepository;
 import com.zeezaglobal.gymmanagement.repository.TrainerRepository;
+import com.zeezaglobal.gymmanagement.repository.TrainingSessionRepository;
+import com.zeezaglobal.gymmanagement.repository.UserPointTransactionRepository;
 import com.zeezaglobal.gymmanagement.repository.UserRepository;
+import com.zeezaglobal.gymmanagement.repository.WorkoutRecordRepository;
 import com.zeezaglobal.gymmanagement.security.SecurityService;
 import com.zeezaglobal.gymmanagement.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,7 +71,32 @@ public class AdminService {
     private final UserRepository userRepository;
     private final MemberRepository memberRepository;
     private final TrainerRepository trainerRepository;
+    private final ManagerRepository managerRepository;
+    private final PaymentRepository paymentRepository;
+    private final SessionRequestRepository sessionRequestRepository;
+    private final TrainingSessionRepository trainingSessionRepository;
+    private final TrainerCompensationRepository trainerCompensationRepository;
+    private final TrainerInviteRepository trainerInviteRepository;
+    private final ManagerCompensationRepository managerCompensationRepository;
+    private final GymManagerAccessRepository gymManagerAccessRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final OtpCodeRepository otpCodeRepository;
+    private final FoodIntakeRepository foodIntakeRepository;
+    private final WorkoutRecordRepository workoutRecordRepository;
+    private final DailyHealthRecordRepository dailyHealthRecordRepository;
+    private final HealthCanonicalRecordRepository healthCanonicalRecordRepository;
+    private final HealthRawRecordRepository healthRawRecordRepository;
+    private final HealthDeviceRepository healthDeviceRepository;
+    private final HealthRecordTombstoneRepository healthRecordTombstoneRepository;
+    private final HealthSourcePreferenceRepository healthSourcePreferenceRepository;
+    private final HealthUserSyncStateRepository healthUserSyncStateRepository;
+    private final ChallengeDailyProgressRepository challengeDailyProgressRepository;
+    private final ChallengeParticipantRepository challengeParticipantRepository;
+    private final StepBadgeRepository stepBadgeRepository;
+    private final UserPointTransactionRepository userPointTransactionRepository;
     private final GymService gymService;
+    private final MemberService memberService;
+    private final GymCache gymCache;
     private final PaymentService paymentService;
     private final MemberPaymentService memberPaymentService;
     private final SecurityService securityService;
@@ -111,8 +165,10 @@ public class AdminService {
     }
 
     /**
-     * Permanently deletes a user login. The gym, its members and all its data stay —
-     * only the login is removed. The super admin cannot delete his own account.
+     * Permanently deletes a user login, plus its auth artifacts (refresh tokens, OTP
+     * codes — those are what used to block a delete with a 409). The person's member /
+     * trainer / manager profile and all their data stay — use {@link #purge} for a full
+     * wipe. The super admin cannot delete his own account.
      */
     public void deleteUser(Long userId) {
         User user = userRepository.findById(userId)
@@ -121,7 +177,155 @@ public class AdminService {
         if (current != null && user.getId().equals(current.getUserId())) {
             throw new BadRequestException("You cannot delete your own account");
         }
+        refreshTokenRepository.deleteAllByUserId(userId);
+        otpCodeRepository.deleteAllByEmail(user.getEmail());
         userRepository.delete(user);
+    }
+
+    /**
+     * Deletes everything belonging to the given accounts: their member/trainer/manager
+     * records plus all linked data (payments, subscriptions, food, workouts, health
+     * records, challenges, badges, points, refresh tokens, OTP codes). Built to clean
+     * up after a login was already deleted — each target is matched by email, and the
+     * deleted login's user id (when known) clears the user-keyed rows.
+     *
+     * <p>Each target is attempted independently and its result reported; a failure on
+     * one (e.g. a linked row refusing the delete) never stops the rest. There is no
+     * wrapping transaction — each repository call commits on its own — so a target can
+     * end up partially purged, and its result says exactly what happened. The super
+     * admin's own account can never be purged.
+     */
+    public List<PurgeResult> purge(List<AdminPurgeRequest.PurgeTarget> targets) {
+        List<PurgeResult> results = new ArrayList<>();
+        for (AdminPurgeRequest.PurgeTarget target : targets) {
+            List<String> deleted = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            purgeOne(target, deleted, failed);
+            results.add(new PurgeResult(target.email(), deleted, failed));
+        }
+        return results;
+    }
+
+    private void purgeOne(AdminPurgeRequest.PurgeTarget target, List<String> deleted, List<String> failed) {
+        String email = target.email();
+        if (securityService.isSuperAdminEmail(email)) {
+            failed.add("refusing to purge the super admin account");
+            return;
+        }
+        Long userId = target.userId();
+        if (userId == null) {
+            userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
+        }
+        if (userId != null) {
+            deleteUserKeyedRows(userId);
+            deleted.add("login data (userId " + userId
+                    + "): refresh tokens, food, workouts, health records, challenges, badges, points");
+        }
+        otpCodeRepository.deleteAllByEmail(email);
+
+        for (Gym gym : gymRepository.findAll()) {
+            memberRepository.findByGymIdAndEmail(gym.getId(), email).ifPresent(member -> {
+                try {
+                    memberService.delete(gym.getId(), member.getId());
+                    deleted.add("member " + member.getId() + " (" + gym.getName() + ")");
+                } catch (Exception e) {
+                    failed.add("member " + member.getId() + ": " + rootMessage(e));
+                }
+            });
+        }
+
+        trainerRepository.findByEmail(email).ifPresent(trainer -> purgeTrainer(trainer, deleted, failed));
+        managerRepository.findByEmail(email).ifPresent(manager -> purgeManager(manager, deleted, failed));
+
+        if (userId != null) {
+            userRepository.findById(userId).ifPresent(user -> {
+                try {
+                    userRepository.delete(user);
+                    deleted.add("user " + userId);
+                } catch (Exception e) {
+                    failed.add("user " + userId + ": " + rootMessage(e));
+                }
+            });
+        }
+    }
+
+    /** Every row keyed by a user id: auth tokens, food, workouts, health, challenges, badges, points. */
+    private void deleteUserKeyedRows(Long userId) {
+        refreshTokenRepository.deleteAllByUserId(userId);
+        foodIntakeRepository.deleteAllByUserId(userId);
+        workoutRecordRepository.deleteAllByUserId(userId);
+        dailyHealthRecordRepository.deleteAllByUserId(userId);
+        healthCanonicalRecordRepository.deleteAllByUserId(userId);
+        healthRawRecordRepository.deleteAllByUserId(userId);
+        healthDeviceRepository.deleteAllByUserId(userId);
+        healthRecordTombstoneRepository.deleteAllByUserId(userId);
+        healthSourcePreferenceRepository.deleteAllByUserId(userId);
+        healthUserSyncStateRepository.deleteAllByUserId(userId);
+        challengeDailyProgressRepository.deleteAllByUserId(userId);
+        challengeParticipantRepository.deleteAllByUserId(userId);
+        stepBadgeRepository.deleteAllByUserId(userId);
+        userPointTransactionRepository.deleteAllByUserId(userId);
+    }
+
+    private void purgeTrainer(Trainer trainer, List<String> deleted, List<String> failed) {
+        Long trainerId = trainer.getId();
+        Long gymId = trainer.getGym().getId();
+        try {
+            List<Member> assigned = memberRepository.findAllByTrainerId(trainerId);
+            assigned.forEach(member -> member.setTrainer(null));
+            memberRepository.saveAll(assigned);
+            trainerCompensationRepository.findByTrainerId(trainerId)
+                    .ifPresent(trainerCompensationRepository::delete);
+            trainingSessionRepository.deleteAll(trainingSessionRepository.findAllByTrainerId(trainerId));
+            sessionRequestRepository.deleteAll(
+                    sessionRequestRepository.findAllByGymIdAndTrainerId(gymId, trainerId));
+            paymentRepository.deleteAll(
+                    paymentRepository.findAllByGymIdAndTrainerIdOrderByPeriodStartDesc(gymId, trainerId));
+            trainerInviteRepository.deleteAll(
+                    trainerInviteRepository.findAllByGymIdAndTrainerIdOrderByCreatedAtDesc(gymId, trainerId));
+            trainerRepository.delete(trainer);
+            deleted.add("trainer " + trainerId + " (" + trainer.getGym().getName() + ")");
+        } catch (Exception e) {
+            failed.add("trainer " + trainerId + ": " + rootMessage(e));
+        }
+    }
+
+    private void purgeManager(Manager manager, List<String> deleted, List<String> failed) {
+        Long managerId = manager.getId();
+        try {
+            for (Gym gym : gymRepository.findAll()) {
+                boolean changed = false;
+                if (gym.getOwner() != null && gym.getOwner().getId().equals(managerId)) {
+                    gym.setOwner(null);
+                    changed = true;
+                }
+                if (gym.getManagers().removeIf(m -> m.getId().equals(managerId))) {
+                    changed = true;
+                }
+                if (changed) {
+                    gymRepository.save(gym);
+                    gymCache.evict(gym.getId());
+                }
+                gymManagerAccessRepository.deleteAllByGymIdAndManagerId(gym.getId(), managerId);
+                managerCompensationRepository.findByGymIdAndManagerId(gym.getId(), managerId)
+                        .ifPresent(managerCompensationRepository::delete);
+                paymentRepository.deleteAll(
+                        paymentRepository.findAllByGymIdAndManagerIdOrderByPeriodStartDesc(gym.getId(), managerId));
+            }
+            managerRepository.delete(manager);
+            deleted.add("manager " + managerId);
+        } catch (Exception e) {
+            failed.add("manager " + managerId + ": " + rootMessage(e));
+        }
+    }
+
+    private String rootMessage(Exception e) {
+        Throwable t = e;
+        while (t.getCause() != null) {
+            t = t.getCause();
+        }
+        String message = t.getMessage() != null ? t.getMessage() : e.getClass().getSimpleName();
+        return message.length() > 200 ? message.substring(0, 200) + "..." : message;
     }
 
     /** Records a trainer/manager payment for any gym, on the super admin's authority. */
