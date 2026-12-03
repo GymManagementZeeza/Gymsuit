@@ -110,7 +110,7 @@ fun DashboardScreen(
     onLogout: () -> Unit = {},
     onNavigateToSleepDetail: (LocalDate) -> Unit = {},
     onNavigateToHeartRateDetail: (LocalDate) -> Unit = {},
-    onNavigateToVitalsDetail: (LocalDate) -> Unit = {},
+    onNavigateToFloorsDetail: (LocalDate) -> Unit = {},
     onNavigateToCaloriesDetail: (LocalDate) -> Unit = {},
     onNavigateToStepsDetail: (LocalDate) -> Unit = {},
     onNavigateToWeightDetail: () -> Unit = {},
@@ -538,11 +538,11 @@ fun DashboardScreen(
                                             onNavigateToSleepDetail(days[selectedDayIndex].localDate)
                                         }
                                     )
-                                    VitalsWidget(
+                                    FloorsWidget(
                                         selectedDate = days[selectedDayIndex].localDate,
                                         syncTrigger = syncKey,
                                         onClick = {
-                                            onNavigateToVitalsDetail(days[selectedDayIndex].localDate)
+                                            onNavigateToFloorsDetail(days[selectedDayIndex].localDate)
                                         }
                                     )
                                 }

@@ -1,6 +1,9 @@
 package ca.zeezaglobal.gymsuitapp.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
+import androidx.compose.material3.Button
+import androidx.health.connect.client.PermissionController
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Stairs
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,39 +60,42 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val vitalsDateFmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
-private val vitalsDayLetterFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+private val floorsDateFmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+private val floorsDayLetterFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
 
 /**
- * Full vitals detail page, opened from the home Vitals card. Same date
+ * Floors climbed detail page, opened from the home Floors card. Same date
  * toggle as the Sleep/Calories detail pages (previous day, tap the date for
- * a calendar picker, next day — no future dates). One card per vital with
- * the selected day's value, a 7-day dot trend ending on that day, and the
- * 7-day average / min / max. A vital with no Health Connect data shows
- * "No data yet", never a made-up number.
+ * a calendar picker, next day, no future dates). Shows the selected day's
+ * total, a 7-day dot trend ending on that day and the 7-day average / min /
+ * max. A week with no Health Connect data shows "No data yet".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VitalsDetailScreen(
+fun FloorsDetailScreen(
     date: LocalDate = LocalDate.now(),
     onBackClick: () -> Unit = {},
     onDateChange: (LocalDate) -> Unit = {}
 ) {
     val context = LocalContext.current
     val healthConnectManager = remember { HealthConnectManager(context) }
-    var weekValues by remember { mutableStateOf<Map<VitalsKind, List<Double?>>>(emptyMap()) }
+    var weekValues by remember { mutableStateOf<List<Double?>>(List(7) { null }) }
     var isLoading by remember { mutableStateOf(true) }
+    var hasFloorsAccess by remember { mutableStateOf(true) }
+    var permissionRefresh by remember { mutableStateOf(0) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { permissionRefresh++ }
     var showDatePicker by remember { mutableStateOf(false) }
     val today = remember { LocalDate.now() }
     val isToday = date >= today
-    val dateLabel = if (date == today) "Today" else date.format(vitalsDateFmt)
+    val dateLabel = if (date == today) "Today" else date.format(floorsDateFmt)
     val days = remember(date) { (6 downTo 0).map { date.minusDays(it.toLong()) } }
 
-    LaunchedEffect(date) {
+    LaunchedEffect(date, permissionRefresh) {
         isLoading = true
-        weekValues = VitalsKind.entries.associateWith { kind ->
-            days.map { day -> healthConnectManager.readVitalForDate(kind, day) }
-        }
+        hasFloorsAccess = healthConnectManager.hasFloorsPermission()
+        weekValues = days.map { day -> healthConnectManager.readFloorsClimbedForDate(day) }
         isLoading = false
     }
 
@@ -110,7 +117,7 @@ fun VitalsDetailScreen(
                     )
                 }
                 Text(
-                    text = "Vitals",
+                    text = "Floors climbed",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF1E293B)
@@ -199,13 +206,27 @@ fun VitalsDetailScreen(
                     color = Color(0xFF6B7280)
                 )
             } else {
-                VitalsKind.entries.forEach { kind ->
-                    VitalDetailCard(
-                        kind = kind,
-                        days = days,
-                        values = weekValues[kind] ?: List(7) { null }
-                    )
+                if (!hasFloorsAccess) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White,
+                        shadowElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Allow access to floors climbed in Health Connect to see this data.",
+                                fontSize = 14.sp,
+                                color = Color(0xFF6B7280)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(onClick = {
+                                permissionLauncher.launch(healthConnectManager.floorsPermissions)
+                            }) { Text("Allow floors access") }
+                        }
+                    }
                 }
+                FloorsDetailCard(days = days, values = weekValues)
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -236,14 +257,11 @@ fun VitalsDetailScreen(
 }
 
 @Composable
-private fun VitalDetailCard(
-    kind: VitalsKind,
+private fun FloorsDetailCard(
     days: List<LocalDate>,
     values: List<Double?>
 ) {
-    val todayValue = values.lastOrNull()
     val present = values.filterNotNull()
-    val (bigValue, bigUnit) = formatVitalBig(kind, todayValue)
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -251,22 +269,20 @@ private fun VitalDetailCard(
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = kind.icon,
-                    contentDescription = kind.label,
+                    imageVector = Icons.Outlined.Stairs,
+                    contentDescription = "Floors climbed",
                     tint = Color(0xFF0062FF),
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = kind.label,
+                    text = "Floors climbed",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFF111827)
@@ -280,31 +296,29 @@ private fun VitalDetailCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = bigValue,
+                    text = formatFloors(values.lastOrNull()),
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF111827),
                     maxLines = 1,
                     softWrap = false
                 )
-                if (bigUnit.isNotEmpty()) {
-                    Text(
-                        text = bigUnit,
-                        fontSize = 13.sp,
-                        color = Color(0xFF6B7280),
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                }
+                Text(
+                    text = "floors",
+                    fontSize = 13.sp,
+                    color = Color(0xFF6B7280),
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
             }
 
             if (present.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
-                VitalTrendStrip(values)
+                FloorsTrendStrip(values)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     days.forEach { day ->
                         Text(
-                            text = day.format(vitalsDayLetterFmt).take(1),
+                            text = day.format(floorsDayLetterFmt).take(1),
                             fontSize = 10.sp,
                             color = Color(0xFF9CA3AF),
                             textAlign = TextAlign.Center,
@@ -314,9 +328,9 @@ private fun VitalDetailCard(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Avg ${formatVitalShort(kind, present.average())}  ·  " +
-                        "Min ${formatVitalShort(kind, present.min())}  ·  " +
-                        "Max ${formatVitalShort(kind, present.max())}",
+                    text = "Avg ${formatFloors(present.average())}  ·  " +
+                        "Min ${formatFloors(present.min())}  ·  " +
+                        "Max ${formatFloors(present.max())}",
                     fontSize = 12.sp,
                     color = Color(0xFF6B7280)
                 )
