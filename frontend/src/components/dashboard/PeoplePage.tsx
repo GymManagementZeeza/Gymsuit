@@ -16,6 +16,7 @@ import MemberFormModal from "@/components/dashboard/MemberFormModal";
 import BulkAddMembersModal from "@/components/dashboard/BulkAddMembersModal";
 import { ExpandableRow, DetailRow } from "@/components/dashboard/ExpandableRow";
 import ChangePlanModal from "@/components/dashboard/ChangePlanModal";
+import SetExpiryModal from "@/components/dashboard/SetExpiryModal";
 import TakePaymentModal from "@/components/dashboard/TakePaymentModal";
 import InvoiceModal from "@/components/dashboard/InvoiceModal";
 import RegistrationQrModal from "@/components/dashboard/RegistrationQrModal";
@@ -292,6 +293,7 @@ function MemberMobileCard({
   onInvoice,
   onReceipt,
   onPlan,
+  onSetExpiry,
   onEdit,
   onNotify,
 }: {
@@ -308,6 +310,8 @@ function MemberMobileCard({
   onInvoice: (subscription: MemberSubscription) => void;
   onReceipt: (payment: MemberPayment) => void;
   onPlan: () => void;
+  /** Present only when the member has a plan (active or awaiting payment). */
+  onSetExpiry?: () => void;
   onEdit: () => void;
   onNotify: () => void;
 }) {
@@ -415,6 +419,7 @@ function MemberMobileCard({
             {invoiceSub && <RowAction onClick={() => onInvoice(invoiceSub)}>Invoice</RowAction>}
             {latestPaid && receiptSub && <RowAction onClick={() => onReceipt(latestPaid)}>Receipt</RowAction>}
             <RowAction onClick={onPlan}>Plan</RowAction>
+            {onSetExpiry && <RowAction onClick={onSetExpiry}>Set expiry</RowAction>}
             <RowAction onClick={onEdit}>Edit</RowAction>
             <button
               type="button"
@@ -484,6 +489,7 @@ function MembersPanel() {
   const [modalState, setModalState] = useState<"closed" | "create" | Member>("closed");
   const [bulkAddOpen, setBulkAddOpen] = useState(false);
   const [planModalMember, setPlanModalMember] = useState<Member | null>(null);
+  const [expiryTarget, setExpiryTarget] = useState<{ member: Member; subscription: MemberSubscription } | null>(null);
   const [takePaymentMember, setTakePaymentMember] = useState<Member | null>(null);
   const [invoiceTarget, setInvoiceTarget] = useState<{ member: Member; subscription: MemberSubscription } | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<{ member: Member; subscription: MemberSubscription; payment: MemberPayment } | null>(null);
@@ -864,6 +870,9 @@ function MembersPanel() {
                             ? [{ label: "Receipt", onClick: () => setReceiptTarget({ member, subscription: receiptSub, payment: latestPaid }) }]
                             : []),
                           { label: "Change plan", onClick: () => setPlanModalMember(member) },
+                          ...(receiptSub
+                            ? [{ label: "Set expiry date", onClick: () => setExpiryTarget({ member, subscription: receiptSub }) }]
+                            : []),
                           { label: "Notify", onClick: () => setNotifyMemberTarget(member) },
                         ]}
                       />
@@ -902,6 +911,7 @@ function MembersPanel() {
                   if (receiptSub) setReceiptTarget({ member, subscription: receiptSub, payment });
                 }}
                 onPlan={() => setPlanModalMember(member)}
+                onSetExpiry={receiptSub ? () => setExpiryTarget({ member, subscription: receiptSub }) : undefined}
                 onEdit={() => setModalState(member)}
                 onNotify={() => setNotifyMemberTarget(member)}
               />
@@ -966,6 +976,19 @@ function MembersPanel() {
           onClose={() => setPlanModalMember(null)}
           onChanged={() => {
             setPlanModalMember(null);
+            refreshSubscriptions();
+          }}
+        />
+      )}
+
+      {expiryTarget && gymId && (
+        <SetExpiryModal
+          gymId={gymId}
+          member={expiryTarget.member}
+          subscription={expiryTarget.subscription}
+          onClose={() => setExpiryTarget(null)}
+          onSaved={() => {
+            setExpiryTarget(null);
             refreshSubscriptions();
           }}
         />

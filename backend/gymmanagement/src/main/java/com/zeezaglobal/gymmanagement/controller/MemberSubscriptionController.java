@@ -2,6 +2,7 @@ package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.dto.MemberSubscriptionResponse;
 import com.zeezaglobal.gymmanagement.dto.SubscribeRequest;
+import com.zeezaglobal.gymmanagement.dto.SetExpiryRequest;
 import com.zeezaglobal.gymmanagement.dto.SubscribeWithExpiryRequest;
 import com.zeezaglobal.gymmanagement.service.MemberSubscriptionService;
 import jakarta.validation.Valid;
@@ -62,6 +63,17 @@ public class MemberSubscriptionController {
     @PreAuthorize("@security.canManageMemberBilling(#gymId, #memberId)")
     public MemberSubscriptionResponse cancel(@PathVariable Long gymId, @PathVariable Long memberId) {
         return subscriptionService.cancel(gymId, memberId);
+    }
+
+    /**
+     * Sets the membership's expiry date by hand, overriding the date the plan's billing cycle
+     * worked out. A plan still awaiting payment is activated until that date.
+     */
+    @PutMapping("/current/expiry")
+    @PreAuthorize("@security.canManageMemberBilling(#gymId, #memberId)")
+    public MemberSubscriptionResponse setExpiry(
+            @PathVariable Long gymId, @PathVariable Long memberId, @Valid @RequestBody SetExpiryRequest request) {
+        return subscriptionService.setExpiry(gymId, memberId, request.expiryDate());
     }
 
     @PutMapping("/current/change-plan")

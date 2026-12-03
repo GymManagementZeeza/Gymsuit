@@ -60,3 +60,14 @@ export function changeMemberPlan(gymId: number, memberId: number, planId: number
     body: JSON.stringify({ planId }),
   });
 }
+
+/**
+ * Sets the membership's expiry date by hand, overriding the date the plan's billing cycle
+ * worked out. A plan still awaiting payment is activated until that date.
+ */
+export function setMemberExpiry(gymId: number, memberId: number, expiryDate: string) {
+  return authFetch<MemberSubscription>(`/api/gyms/${gymId}/members/${memberId}/subscriptions/current/expiry`, {
+    method: "PUT",
+    body: JSON.stringify({ expiryDate }),
+  });
+}
