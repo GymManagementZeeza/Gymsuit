@@ -358,10 +358,9 @@ public class AdminService {
             failed.add("refusing to purge the super admin account");
             return;
         }
-        Long userId = target.userId();
-        if (userId == null) {
-            userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
-        }
+        final Long userId = target.userId() != null
+                ? target.userId()
+                : userRepository.findByEmail(email).map(User::getId).orElse(null);
         if (userId != null) {
             deleteUserKeyedRows(userId);
             deleted.add("login data (userId " + userId
