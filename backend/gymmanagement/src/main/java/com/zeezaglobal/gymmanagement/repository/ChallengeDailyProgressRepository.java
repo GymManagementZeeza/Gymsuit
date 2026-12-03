@@ -17,4 +17,6 @@ public interface ChallengeDailyProgressRepository extends JpaRepository<Challeng
             Long challengeId, Long userId, LocalDate date);
 
     void deleteAllByUserId(Long userId);
+
+    void deleteAllByChallengeId(Long challengeId);
 }

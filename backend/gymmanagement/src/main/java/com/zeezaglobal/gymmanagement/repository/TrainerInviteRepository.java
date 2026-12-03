@@ -17,4 +17,6 @@ public interface TrainerInviteRepository extends JpaRepository<TrainerInvite, Lo
     List<TrainerInvite> findAllByGymIdAndTrainerIdOrderByCreatedAtDesc(Long gymId, Long trainerId);
 
     Optional<TrainerInvite> findByIdAndGymIdAndTrainerId(Long id, Long gymId, Long trainerId);
+
+    List<TrainerInvite> findAllByGymId(Long gymId);
 }

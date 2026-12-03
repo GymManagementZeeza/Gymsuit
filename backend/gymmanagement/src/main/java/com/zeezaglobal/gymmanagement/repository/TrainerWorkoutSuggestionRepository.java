@@ -9,4 +9,6 @@ import java.util.Optional;
 public interface TrainerWorkoutSuggestionRepository extends JpaRepository<TrainerWorkoutSuggestion, Long> {
 
     Optional<TrainerWorkoutSuggestion> findByMemberIdAndSuggestionDate(Long memberId, LocalDate suggestionDate);
+
+    void deleteAllByGymId(Long gymId);
 }

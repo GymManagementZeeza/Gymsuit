@@ -12,4 +12,6 @@ public interface ChallengeInviteRepository extends JpaRepository<ChallengeInvite
 
     Optional<ChallengeInvite> findByChallengeIdAndEmailAndStatus(Long challengeId, String email,
                                                                  ChallengeInviteStatus status);
+
+    void deleteAllByChallengeId(Long challengeId);
 }

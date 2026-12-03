@@ -17,4 +17,6 @@ public interface ChallengeParticipantRepository extends JpaRepository<ChallengeP
     List<ChallengeParticipant> findByUserId(Long userId);
 
     void deleteAllByUserId(Long userId);
+
+    void deleteAllByChallengeId(Long challengeId);
 }

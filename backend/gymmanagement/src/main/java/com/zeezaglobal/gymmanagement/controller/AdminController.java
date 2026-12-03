@@ -4,6 +4,7 @@ import com.zeezaglobal.gymmanagement.dto.AdminGymResponse;
 import com.zeezaglobal.gymmanagement.dto.AdminPurgeRequest;
 import com.zeezaglobal.gymmanagement.dto.AdminStatsResponse;
 import com.zeezaglobal.gymmanagement.dto.CashPaymentRequest;
+import com.zeezaglobal.gymmanagement.dto.GymDeleteResult;
 import com.zeezaglobal.gymmanagement.dto.MemberPaymentResponse;
 import com.zeezaglobal.gymmanagement.dto.PaymentRequest;
 import com.zeezaglobal.gymmanagement.dto.PaymentResponse;
@@ -95,6 +96,17 @@ public class AdminController {
     @PostMapping("/purge")
     public List<PurgeResult> purge(@Valid @RequestBody AdminPurgeRequest request) {
         return adminService.purge(request.targets());
+    }
+
+    /**
+     * Deletes a gym and everything inside it: members, trainers, sessions, payments,
+     * plans, transactions, invites, activity, and the logins tied to it. The super
+     * admin's own login is never deleted, only unlinked from the gym. The gym's
+     * manager records stay (the purge removes person records).
+     */
+    @DeleteMapping("/gyms/{gymId}")
+    public GymDeleteResult deleteGym(@PathVariable Long gymId) {
+        return adminService.deleteGym(gymId);
     }
 
     /** Records a trainer/manager payment for any gym (same body as the gym's own payment endpoint). */

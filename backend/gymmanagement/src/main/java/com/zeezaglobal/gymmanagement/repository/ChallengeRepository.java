@@ -13,4 +13,6 @@ public interface ChallengeRepository extends JpaRepository<Challenge, Long> {
 
     /** Challenges a user created (used to clear the creator on account deletion). */
     List<Challenge> findAllByCreatedBy(User user);
+
+    List<Challenge> findAllByCreatedBy_Id(Long userId);
 }
