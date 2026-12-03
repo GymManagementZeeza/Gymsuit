@@ -4,6 +4,7 @@ import com.zeezaglobal.gymmanagement.dto.AdminGymResponse;
 import com.zeezaglobal.gymmanagement.dto.AdminPurgeRequest;
 import com.zeezaglobal.gymmanagement.dto.AdminStatsResponse;
 import com.zeezaglobal.gymmanagement.dto.CashPaymentRequest;
+import com.zeezaglobal.gymmanagement.dto.GymDeleteRequest;
 import com.zeezaglobal.gymmanagement.dto.GymDeleteResult;
 import com.zeezaglobal.gymmanagement.dto.MemberPaymentResponse;
 import com.zeezaglobal.gymmanagement.dto.PaymentRequest;
@@ -13,12 +14,14 @@ import com.zeezaglobal.gymmanagement.dto.PurgeResult;
 import com.zeezaglobal.gymmanagement.dto.UserResponse;
 import com.zeezaglobal.gymmanagement.entity.Role;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
+import com.zeezaglobal.gymmanagement.security.UserPrincipal;
 import com.zeezaglobal.gymmanagement.service.AdminService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,7 +37,9 @@ import java.util.List;
 /**
  * Super admin APIs — platform administration for the GymSuit owner only. Every endpoint
  * here requires the super admin token (athul.6560@gmail.com); any other token gets 403.
- * The Premium switch itself lives in {@code GymController#setPlan} under the same rule.
+ * Permanent deletes (purge, gym delete) additionally need a fresh OTP from the super
+ * admin's own email — one code, one delete. The Premium switch itself lives in
+ * {@code GymController#setPlan} under the same rule.
  */
 @RestController
 @RequestMapping("/api/admin")
@@ -88,25 +93,29 @@ public class AdminController {
     }
 
     /**
-     * Purges everything belonging to the given accounts — member/trainer/manager records
-     * plus all linked data. For cleaning up after a login was already deleted: each
-     * target carries the email the records were created with, and the deleted login's
-     * user id when known. The super admin's own account can never be purged.
+     * Purges everything belonging to ONE account — member/trainer/manager records
+     * plus all linked data. One account per call, no bulk delete. Needs a fresh OTP:
+     * the super admin requests a code with POST /api/mobile/auth/send-otp (their own
+     * email) and sends it here. The super admin's own account can never be purged.
      */
     @PostMapping("/purge")
-    public List<PurgeResult> purge(@Valid @RequestBody AdminPurgeRequest request) {
-        return adminService.purge(request.targets());
+    public PurgeResult purge(@Valid @RequestBody AdminPurgeRequest request,
+                             @AuthenticationPrincipal UserPrincipal principal) {
+        return adminService.purge(request, principal.getUsername());
     }
 
     /**
      * Deletes a gym and everything inside it: members, trainers, sessions, payments,
      * plans, transactions, invites, activity, and the logins tied to it. The super
      * admin's own login is never deleted, only unlinked from the gym. The gym's
-     * manager records stay (the purge removes person records).
+     * manager records stay (the purge removes person records). Needs a fresh OTP
+     * (see purge) — one code, one delete.
      */
-    @DeleteMapping("/gyms/{gymId}")
-    public GymDeleteResult deleteGym(@PathVariable Long gymId) {
-        return adminService.deleteGym(gymId);
+    @PostMapping("/gyms/{gymId}/delete")
+    public GymDeleteResult deleteGym(@PathVariable Long gymId,
+                                     @Valid @RequestBody GymDeleteRequest request,
+                                     @AuthenticationPrincipal UserPrincipal principal) {
+        return adminService.deleteGym(gymId, request.otp(), principal.getUsername());
     }
 
     /** Records a trainer/manager payment for any gym (same body as the gym's own payment endpoint). */

@@ -119,6 +119,7 @@ public class AdminService {
     private final MemberService memberService;
     private final GymCache gymCache;
     private final TransactionTemplate transactionTemplate;
+    private final OtpService otpService;
     private final PaymentService paymentService;
     private final MemberPaymentService memberPaymentService;
     private final SecurityService securityService;
@@ -212,7 +213,8 @@ public class AdminService {
      * deleted — it is unlinked from the gym instead. The gym's manager records stay
      * (the purge removes person records); the gym itself is gone either way.
      */
-    public GymDeleteResult deleteGym(Long gymId) {
+    public GymDeleteResult deleteGym(Long gymId, String otp, String adminEmail) {
+        requireDeleteOtp(adminEmail, otp);
         Gym gym = gymService.getGymOrThrow(gymId);
         String gymName = gym.getName();
         try {
@@ -329,37 +331,43 @@ public class AdminService {
      * end up partially purged, and its result says exactly what happened. The super
      * admin's own account can never be purged.
      */
-    public List<PurgeResult> purge(List<AdminPurgeRequest.PurgeTarget> targets) {
-        log.info("Super admin purge requested for {} accounts: {}", targets.size(),
-                targets.stream().map(AdminPurgeRequest.PurgeTarget::email).toList());
-        List<PurgeResult> results = new ArrayList<>();
-        for (AdminPurgeRequest.PurgeTarget target : targets) {
-            List<String> deleted = new ArrayList<>();
-            List<String> failed = new ArrayList<>();
-            try {
-                // Each target runs in its own transaction: entity deletes (remove) need a
-                // real transaction, and a failure rolls back only that target, never the batch.
-                transactionTemplate.executeWithoutResult(status -> purgeOne(target, deleted, failed));
-            } catch (Exception e) {
-                // One bad target (e.g. a duplicate email match) must never abort the whole batch.
-                // The target's transaction rolled back, so nothing it reported as deleted persisted.
-                deleted.clear();
-                failed.add("purge failed: " + rootMessage(e));
-            }
-            log.info("Purge {}: deleted={} failed={}", target.email(), deleted, failed);
-            results.add(new PurgeResult(target.email(), deleted, failed));
-        }
-        return results;
+    /** Verifies a fresh OTP for the super admin's own email — one code, one permanent delete. */
+    private void requireDeleteOtp(String adminEmail, String otp) {
+        otpService.verify(adminEmail, otp.trim());
     }
 
-    private void purgeOne(AdminPurgeRequest.PurgeTarget target, List<String> deleted, List<String> failed) {
-        String email = target.email();
+    /**
+     * Purges everything belonging to ONE account — member/trainer/manager records
+     * plus all linked data. One account per call, no bulk delete. Needs a fresh OTP
+     * from the super admin (5 minutes, single-use). The super admin's own account
+     * can never be purged.
+     */
+    public PurgeResult purge(AdminPurgeRequest request, String adminEmail) {
+        requireDeleteOtp(adminEmail, request.otp());
+        log.info("Super admin purge requested for {}", request.email());
+        List<String> deleted = new ArrayList<>();
+        List<String> failed = new ArrayList<>();
+        try {
+            // The purge runs in its own transaction: entity deletes (remove) need a
+            // real transaction, and a failure rolls back the whole purge.
+            transactionTemplate.executeWithoutResult(status -> purgeOne(request, deleted, failed));
+        } catch (Exception e) {
+            // The purge's transaction rolled back, so nothing it reported as deleted persisted.
+            deleted.clear();
+            failed.add("purge failed: " + rootMessage(e));
+        }
+        log.info("Purge {}: deleted={} failed={}", request.email(), deleted, failed);
+        return new PurgeResult(request.email(), deleted, failed);
+    }
+
+    private void purgeOne(AdminPurgeRequest request, List<String> deleted, List<String> failed) {
+        String email = request.email();
         if (securityService.isSuperAdminEmail(email)) {
             failed.add("refusing to purge the super admin account");
             return;
         }
-        final Long userId = target.userId() != null
-                ? target.userId()
+        final Long userId = request.userId() != null
+                ? request.userId()
                 : userRepository.findByEmail(email).map(User::getId).orElse(null);
         if (userId != null) {
             deleteUserKeyedRows(userId);
