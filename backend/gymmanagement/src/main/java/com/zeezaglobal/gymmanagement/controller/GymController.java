@@ -41,6 +41,20 @@ public class GymController {
         return gymService.search(q);
     }
 
+    /** The signed-in owner's gyms, for the dashboard's gym switcher. */
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('OWNER')")
+    public List<GymResponse> getMine() {
+        return gymService.findOwnedByCurrentOwner();
+    }
+
+    /** An owner adds another gym they run (Settings → Your gyms). */
+    @PostMapping("/mine")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<GymResponse> createMine(@Valid @RequestBody GymRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(gymService.createForCurrentOwner(request));
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("@security.hasGymAccess(#id)")
     public GymResponse getById(@PathVariable Long id) {

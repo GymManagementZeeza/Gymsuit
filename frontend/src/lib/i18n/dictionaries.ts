@@ -41,7 +41,10 @@ const en = {
     payments: "Payments",
     classes: "Classes",
     settings: "Settings",
-    gymCount: "1 of 1 gym",
+    gymCount: "{current} of {total} gyms",
+    gymCountSingle: "1 gym",
+    switchGym: "Switch gym",
+    addGym: "Add a gym",
     operationsTag: "Operations",
   },
   roles: {
@@ -260,7 +263,10 @@ const ml: DeepPartial<Dictionary> = {
     payments: "പേയ്‌മെന്റുകൾ",
     classes: "ക്ലാസുകൾ",
     settings: "ക്രമീകരണങ്ങൾ",
-    gymCount: "ആകെ ഒരു ജിം",
+    gymCount: "ജിം {current} / {total}",
+    gymCountSingle: "1 ജിം",
+    switchGym: "ജിം മാറ്റുക",
+    addGym: "ജിം ചേർക്കുക",
     operationsTag: "ഓപ്പറേഷൻസ്",
   },
   roles: {

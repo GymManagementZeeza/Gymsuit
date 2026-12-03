@@ -5,8 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/hooks/useSession";
-import { dashboardPathForRole, logout, type LoginResponse } from "@/lib/auth";
-import { getGym } from "@/lib/gyms";
+import { dashboardPathForRole, logout, switchToGym, type LoginResponse } from "@/lib/auth";
+import { getGym, listMyGyms, type Gym } from "@/lib/gyms";
 import { getCurrentUser } from "@/lib/users";
 import { listSessionRequests } from "@/lib/sessionRequests";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
@@ -17,6 +17,9 @@ import { BUILD_INFO } from "@/generated/build-info";
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,
+  Check,
+  ChevronsUpDown,
+  Plus,
   BookOpenCheck,
   CalendarCheck2,
   CreditCard,
@@ -101,6 +104,9 @@ function NavContent({
   onNavigate,
   gymName,
   gymPlan,
+  gyms,
+  activeGymId,
+  onSwitchGym,
   roleLabel,
   displayName,
   initials,
@@ -110,6 +116,10 @@ function NavContent({
   onNavigate: () => void;
   gymName: string;
   gymPlan: "FREE" | "PREMIUM" | null;
+  /** The owner's gyms (null for other roles, or while loading). */
+  gyms: Gym[] | null;
+  activeGymId: number | null;
+  onSwitchGym: (gymId: number) => void;
   roleLabel: string;
   displayName: string;
   initials: string;
@@ -121,6 +131,13 @@ function NavContent({
   // never flash a lock while the gym is still loading.
   const planKnown = gymPlan !== null;
   const isPremium = gymPlan === "PREMIUM";
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const totalGyms = gyms?.length ?? 1;
+  const gymIndex = gyms ? Math.max(0, gyms.findIndex((gym) => gym.id === activeGymId)) + 1 : 1;
+  const gymCountLabel =
+    totalGyms <= 1
+      ? t.nav.gymCountSingle
+      : t.nav.gymCount.replace("{current}", String(gymIndex)).replace("{total}", String(totalGyms));
   return (
     <>
       <div className="p-4 pb-3">
@@ -139,12 +156,63 @@ function NavContent({
             <p className="mono mt-0.5 text-[9px] tracking-[0.14em] text-stone-400">{t.nav.operationsTag.toUpperCase()}</p>
           </div>
         </Link>
-        <div className="mt-4 flex w-full items-center justify-between rounded-2xl bg-stone-100 px-4 py-3 text-left">
-          <span>
-            <span className="block truncate text-xs font-bold text-stone-900">{gymName}</span>
-            <span className="mt-0.5 block text-[10px] font-medium text-stone-500">{t.nav.gymCount}</span>
-          </span>
-        </div>
+        {gyms ? (
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setSwitcherOpen((open) => !open)}
+              aria-expanded={switcherOpen}
+              aria-label={t.nav.switchGym}
+              className="flex w-full items-center justify-between gap-2 rounded-2xl bg-stone-100 px-4 py-3 text-left transition hover:bg-stone-200/70"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold text-stone-900">{gymName}</span>
+                <span className="mt-0.5 block text-[10px] font-medium text-stone-500">{gymCountLabel}</span>
+              </span>
+              <ChevronsUpDown className="size-4 shrink-0 text-stone-500" />
+            </button>
+            {switcherOpen && (
+              <div className="mt-2 overflow-hidden rounded-2xl border border-stone-100 bg-white py-1.5 shadow-[0_8px_28px_rgba(20,20,16,0.10)]">
+                {gyms.map((gym) => {
+                  const active = gym.id === activeGymId;
+                  return (
+                    <button
+                      key={gym.id}
+                      type="button"
+                      onClick={() => {
+                        setSwitcherOpen(false);
+                        if (!active) onSwitchGym(gym.id);
+                      }}
+                      aria-current={active ? "true" : undefined}
+                      className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-bold text-stone-700 transition hover:bg-stone-100"
+                    >
+                      <span className="truncate">{gym.name}</span>
+                      {active && <Check className="size-3.5 shrink-0 text-stone-900" />}
+                    </button>
+                  );
+                })}
+                <div className="mx-3 my-1 h-px bg-stone-100" />
+                <Link
+                  href="/dashboard/settings#gyms"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    onNavigate();
+                  }}
+                  className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100"
+                >
+                  <Plus className="size-3.5" /> {t.nav.addGym}
+                </Link>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-4 flex w-full items-center justify-between rounded-2xl bg-stone-100 px-4 py-3 text-left">
+            <span>
+              <span className="block truncate text-xs font-bold text-stone-900">{gymName}</span>
+              <span className="mt-0.5 block text-[10px] font-medium text-stone-500">{t.nav.gymCountSingle}</span>
+            </span>
+          </div>
+        )}
       </div>
       <div className="mx-4 h-px bg-stone-100" />
       <div className="flex-1 overflow-y-auto px-3 py-3">
@@ -243,6 +311,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
   const [gymName, setGymName] = useState<string | null>(null);
   const [gymPlan, setGymPlan] = useState<"FREE" | "PREMIUM" | null>(null);
+  const [myGyms, setMyGyms] = useState<Gym[] | null>(null);
   const [pendingRequests, setPendingRequests] = useState(0);
   const [userName, setUserName] = useState<string | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
@@ -266,6 +335,20 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       })
       .catch(() => {});
   }, [session?.gymId]);
+
+  // Owners can run several gyms: load them for the switcher, and fall back to the
+  // first gym if the remembered one is gone (e.g. deleted).
+  useEffect(() => {
+    if (session?.role !== "OWNER") return;
+    listMyGyms()
+      .then((gyms) => {
+        setMyGyms(gyms);
+        if (gyms.length > 0 && !gyms.some((gym) => gym.id === session.gymId)) {
+          switchToGym(gyms[0].id);
+        }
+      })
+      .catch(() => {});
+  }, [session?.role, session?.gymId]);
 
   // Keep the Session requests badge honest: reflect the real pending count,
   // and refresh on navigation so it updates after approve/reject actions.
@@ -316,6 +399,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           onNavigate={closeNav}
           gymName={displayGymName}
           gymPlan={gymPlan}
+          gyms={myGyms}
+          activeGymId={session?.gymId ?? null}
+          onSwitchGym={switchToGym}
           roleLabel={roleLabel}
           displayName={displayName || "…"}
           initials={initials}

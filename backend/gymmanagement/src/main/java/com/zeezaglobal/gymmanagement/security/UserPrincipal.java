@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 public class UserPrincipal implements UserDetails {
 
@@ -20,8 +21,14 @@ public class UserPrincipal implements UserDetails {
     private final Long memberId;
     private final Long managerId;
     private final boolean enabled;
+    /** Every gym an OWNER owns (their home gym included). Empty for other roles. */
+    private final Set<Long> ownedGymIds;
 
     public UserPrincipal(User user) {
+        this(user, Set.of());
+    }
+
+    public UserPrincipal(User user, Set<Long> ownedGymIds) {
         this.userId = user.getId();
         this.email = user.getEmail();
         this.password = user.getPassword();
@@ -31,6 +38,7 @@ public class UserPrincipal implements UserDetails {
         this.memberId = user.getMember() != null ? user.getMember().getId() : null;
         this.managerId = user.getManager() != null ? user.getManager().getId() : null;
         this.enabled = user.isEnabled();
+        this.ownedGymIds = ownedGymIds != null ? Set.copyOf(ownedGymIds) : Set.of();
     }
 
     public Long getUserId() {
@@ -43,6 +51,22 @@ public class UserPrincipal implements UserDetails {
 
     public Long getGymId() {
         return gymId;
+    }
+
+    /**
+     * True when this user works in the given gym: their own gym, or, for an OWNER,
+     * any of the gyms they own. Use this instead of comparing with {@link #getGymId()}
+     * so owners of several gyms can manage each of them.
+     */
+    public boolean belongsToGym(Long gymId) {
+        if (gymId == null) {
+            return false;
+        }
+        return gymId.equals(this.gymId) || (role == Role.OWNER && ownedGymIds.contains(gymId));
+    }
+
+    public Set<Long> getOwnedGymIds() {
+        return ownedGymIds;
     }
 
     public Long getTrainerId() {

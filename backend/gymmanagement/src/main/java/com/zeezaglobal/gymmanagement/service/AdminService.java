@@ -281,6 +281,18 @@ public class AdminService {
                 deleted.add("kept super admin login (unlinked from gym)");
                 continue;
             }
+            // An owner who runs other gyms keeps their login: re-home them to their next gym.
+            Gym otherOwnedGym = user.getRole() == Role.OWNER && user.getManager() != null
+                    ? gymRepository.findAllByOwnerIdOrderByIdAsc(user.getManager().getId()).stream()
+                            .filter(g -> !g.getId().equals(gymId))
+                            .findFirst().orElse(null)
+                    : null;
+            if (otherOwnedGym != null) {
+                user.setGym(otherOwnedGym);
+                userRepository.save(user);
+                deleted.add("kept owner login " + user.getEmail() + " (moved to " + otherOwnedGym.getName() + ")");
+                continue;
+            }
             try {
                 deleteUserKeyedRows(user.getId());
                 userRepository.deleteById(user.getId());

@@ -63,7 +63,7 @@ public class TrainerWorkoutService {
         if (!isStaff && !isSelfTrainer) {
             throw new AccessDeniedException("Only a trainer (or gym staff) can send a workout to a client");
         }
-        if (!isStaff && !gymId.equals(principal.getGymId())) {
+        if (!isStaff && !principal.belongsToGym(gymId)) {
             throw new AccessDeniedException("Trainer does not belong to this gym");
         }
 

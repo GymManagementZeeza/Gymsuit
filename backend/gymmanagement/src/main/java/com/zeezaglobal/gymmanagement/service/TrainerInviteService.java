@@ -78,10 +78,10 @@ public class TrainerInviteService {
         if (!isStaff && !isSelfTrainer) {
             throw new AccessDeniedException("Only the trainer or gym staff can send this invite");
         }
-        if (!isStaff && !gymId.equals(principal.getGymId())) {
+        if (!isStaff && !principal.belongsToGym(gymId)) {
             throw new AccessDeniedException("Trainer does not belong to this gym");
         }
-        if (isStaff && principal.getRole() != Role.ADMIN && !gymId.equals(principal.getGymId())) {
+        if (isStaff && principal.getRole() != Role.ADMIN && !principal.belongsToGym(gymId)) {
             throw new AccessDeniedException("Trainer does not belong to this gym");
         }
     }

@@ -131,12 +131,14 @@ const flexCardShadow = "shadow-[0_2px_16px_rgba(20,20,16,0.06)]";
 export function FlexCard({
   children,
   className,
+  id,
 }: {
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <section className={cn(`rounded-[1.75rem] bg-white p-5 ${flexCardShadow}`, className)}>
+    <section id={id} className={cn(`rounded-[1.75rem] bg-white p-5 ${flexCardShadow}`, className)}>
       {children}
     </section>
   );

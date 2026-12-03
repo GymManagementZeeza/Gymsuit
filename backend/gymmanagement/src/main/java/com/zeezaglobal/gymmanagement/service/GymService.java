@@ -60,6 +60,38 @@ public class GymService {
         return GymResponse.fromEntity(gymRepository.save(gym));
     }
 
+    /** Gyms the signed-in owner owns, oldest (their first gym) first. */
+    public List<GymResponse> findOwnedByCurrentOwner() {
+        return gymRepository.findAllByOwnerIdOrderByIdAsc(currentOwnerManagerId()).stream()
+                .map(GymResponse::fromEntity)
+                .toList();
+    }
+
+    /**
+     * Adds another gym for the signed-in owner. The new gym starts on the FREE plan with no
+     * membership plans; the owner switches to it in the dashboard and sets it up from Settings.
+     */
+    public GymResponse createForCurrentOwner(GymRequest request) {
+        Long managerId = currentOwnerManagerId();
+        String email = request.email() != null && !request.email().isBlank() ? request.email().trim() : null;
+        if (email != null && gymRepository.existsByEmailIgnoreCase(email)) {
+            throw new ConflictException("Another gym already uses the email " + email);
+        }
+        Gym gym = new Gym();
+        applyRequest(gym, request);
+        gym.setEmail(email);
+        gym.setOwner(managerService.getManagerOrThrow(managerId));
+        return GymResponse.fromEntity(gymRepository.save(gym));
+    }
+
+    private Long currentOwnerManagerId() {
+        UserPrincipal user = securityService.currentUser();
+        if (user == null || user.getRole() != Role.OWNER || user.getManagerId() == null) {
+            throw new AccessDeniedException("Only a gym owner can manage their gyms.");
+        }
+        return user.getManagerId();
+    }
+
     public GymResponse update(Long id, GymRequest request) {
         Gym gym = getGymOrThrow(id);
         applyRequest(gym, request);

@@ -100,7 +100,7 @@ public class UserService {
             if (!allowedRoles.contains(request.role())) {
                 throw new BadRequestException(currentUser.getRole() + " may only create users with roles: " + allowedRoles);
             }
-            if (!currentUser.getGymId().equals(request.gymId())) {
+            if (!currentUser.belongsToGym(request.gymId())) {
                 throw new BadRequestException("You may only create users for your own gym");
             }
         }
@@ -200,7 +200,7 @@ public class UserService {
         boolean isSelf = currentUser != null && currentUser.getUserId().equals(userId);
         boolean isSameGymOwnerOrManager = currentUser != null
                 && (currentUser.getRole() == Role.OWNER || currentUser.getRole() == Role.MANAGER)
-                && currentUser.getGymId().equals(user.getGym().getId());
+                && currentUser.belongsToGym(user.getGym().getId());
         if (!isAdmin && !isSelf && !isSameGymOwnerOrManager) {
             throw new BadRequestException("You may not modify this user");
         }

@@ -8,6 +8,7 @@ import RegistrationQrModal from "@/components/dashboard/RegistrationQrModal";
 import UpiIdModal from "@/components/UpiIdModal";
 import JoiningFeeModal from "@/components/dashboard/JoiningFeeModal";
 import ErrorBanner from "@/components/dashboard/ErrorBanner";
+import MyGymsSection from "@/components/dashboard/MyGymsSection";
 import { useSession } from "@/hooks/useSession";
 import { getGym, type Gym } from "@/lib/gyms";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
@@ -259,6 +260,8 @@ export default function SettingsPage() {
           </div>
         </section>
       </div>
+
+      {session?.role === "OWNER" && <MyGymsSection activeGymId={gymId} />}
 
       {editing && gymId && gym && (
         <GymProfileModal

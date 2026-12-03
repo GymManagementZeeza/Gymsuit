@@ -13,4 +13,12 @@ public interface GymRepository extends JpaRepository<Gym, Long> {
     java.util.Optional<Gym> findFirstByIndependentTrueOrderByIdAsc();
 
     long countByPlan(GymPlan plan);
+
+    /** Gyms an owner (a Manager) owns, oldest first. */
+    List<Gym> findAllByOwnerIdOrderByIdAsc(Long ownerId);
+
+    @org.springframework.data.jpa.repository.Query("select g.id from Gym g where g.owner.id = :ownerId")
+    java.util.Set<Long> findIdsByOwnerId(@org.springframework.data.repository.query.Param("ownerId") Long ownerId);
+
+    boolean existsByEmailIgnoreCase(String email);
 }

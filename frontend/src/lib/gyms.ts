@@ -61,3 +61,16 @@ export function updateGym(gymId: number, input: GymInput) {
     body: JSON.stringify(input),
   });
 }
+
+/** Every gym the signed-in owner runs, their first gym first. Owner only. */
+export function listMyGyms() {
+  return authFetch<Gym[]>(`/api/gyms/mine`);
+}
+
+/** Adds another gym for the signed-in owner. Owner only. */
+export function createMyGym(input: GymInput) {
+  return authFetch<Gym>(`/api/gyms/mine`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

@@ -19,11 +19,55 @@ export function saveSession(session: LoginResponse) {
 
 export function getSession(): LoginResponse | null {
   const raw = localStorage.getItem(STORAGE_KEY);
-  return raw ? (JSON.parse(raw) as LoginResponse) : null;
+  return raw ? withActiveGym(JSON.parse(raw) as LoginResponse) : null;
 }
 
 export function clearSession() {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(ACTIVE_GYM_KEY);
+}
+
+/*
+ * An owner can run several gyms. The server's session always names their first
+ * ("home") gym; the gym they are working in right now is kept here and applied on
+ * every read, so token refreshes and re-logins never snap them back to the home gym.
+ */
+const ACTIVE_GYM_KEY = "gymsuite_active_gym";
+
+type ActiveGym = { managerId: number | null; gymId: number };
+
+function withActiveGym(session: LoginResponse): LoginResponse {
+  if (session.role !== "OWNER") return session;
+  try {
+    const raw = localStorage.getItem(ACTIVE_GYM_KEY);
+    if (!raw) return session;
+    const active = JSON.parse(raw) as ActiveGym;
+    if (active.managerId === session.managerId && typeof active.gymId === "number") {
+      return { ...session, gymId: active.gymId };
+    }
+  } catch {
+    // A corrupt entry just falls back to the home gym.
+  }
+  return session;
+}
+
+/** Makes [gymId] the owner's working gym (stored only; see {@link switchToGym}). */
+export function setActiveGym(gymId: number) {
+  const session = getSession();
+  if (!session || session.role !== "OWNER") return;
+  const active: ActiveGym = { managerId: session.managerId, gymId };
+  localStorage.setItem(ACTIVE_GYM_KEY, JSON.stringify(active));
+}
+
+/**
+ * Switches the owner to [gymId] and reopens the dashboard. A full page load is
+ * deliberate: the dashboard shell and its pages read the session's gym once on
+ * mount, so a client-side route change would keep showing the old gym's data.
+ */
+export function switchToGym(gymId: number) {
+  setActiveGym(gymId);
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/dashboard");
 }
 
 export function dashboardPathForRole(role: LoginResponse["role"]): string {

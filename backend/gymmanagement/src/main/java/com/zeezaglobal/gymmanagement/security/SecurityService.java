@@ -71,7 +71,7 @@ public class SecurityService {
         if (user == null) {
             return false;
         }
-        return user.getRole() == Role.ADMIN || gymId.equals(user.getGymId());
+        return user.getRole() == Role.ADMIN || user.belongsToGym(gymId);
     }
 
     /** The gym's owner (or an admin) manages gym-level settings and the team roster; a manager only if granted SETTINGS. */
@@ -83,7 +83,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (user.getRole() == Role.OWNER && gymId.equals(user.getGymId())) {
+        if (user.getRole() == Role.OWNER && user.belongsToGym(gymId)) {
             return true;
         }
         return user.getRole() == Role.MANAGER && hasManagerScope(user, gymId, ManagerAccessScope.SETTINGS);
@@ -96,7 +96,7 @@ public class SecurityService {
             return false;
         }
         return user.getRole() == Role.ADMIN
-                || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) && gymId.equals(user.getGymId()));
+                || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) && user.belongsToGym(gymId));
     }
 
     /** Owner/manager of the gym, or the trainer who owns the session, may manage it (or an admin). */
@@ -108,7 +108,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -131,7 +131,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -143,7 +143,7 @@ public class SecurityService {
     /** A member may request a session in their own gym. */
     public boolean canCreateSessionRequest(Long gymId) {
         UserPrincipal user = currentUser();
-        return user != null && user.getRole() == Role.MEMBER && gymId.equals(user.getGymId());
+        return user != null && user.getRole() == Role.MEMBER && user.belongsToGym(gymId);
     }
 
     /** Owner/manager of the gym, the target trainer, or the requesting member (or an admin) may view a request. */
@@ -155,7 +155,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -176,7 +176,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -199,7 +199,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -222,7 +222,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER || user.getRole() == Role.TRAINER) {
@@ -238,7 +238,7 @@ public class SecurityService {
             return false;
         }
         return user.getRole() == Role.ADMIN
-                || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) && gymId.equals(user.getGymId()));
+                || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) && user.belongsToGym(gymId));
     }
 
     /** Only staff (owner/manager/trainer) may browse the full member directory — not a member's own token. */
@@ -249,7 +249,7 @@ public class SecurityService {
         }
         return user.getRole() == Role.ADMIN
                 || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER || user.getRole() == Role.TRAINER)
-                        && gymId.equals(user.getGymId()));
+                        && user.belongsToGym(gymId));
     }
 
     /**
@@ -281,7 +281,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -303,7 +303,7 @@ public class SecurityService {
         }
         return user.getRole() == Role.ADMIN
                 || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER || user.getRole() == Role.TRAINER)
-                        && gymId.equals(user.getGymId()));
+                        && user.belongsToGym(gymId));
     }
 
     /** The gym's owner controls pay rates and payroll; a manager only if granted the FINANCE scope. */
@@ -315,7 +315,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (user.getRole() == Role.OWNER && gymId.equals(user.getGymId())) {
+        if (user.getRole() == Role.OWNER && user.belongsToGym(gymId)) {
             return true;
         }
         return user.getRole() == Role.MANAGER && hasManagerScope(user, gymId, ManagerAccessScope.FINANCE);
@@ -330,7 +330,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (user.getRole() == Role.OWNER && gymId.equals(user.getGymId())) {
+        if (user.getRole() == Role.OWNER && user.belongsToGym(gymId)) {
             return true;
         }
         return user.getRole() == Role.MANAGER && hasManagerScope(user, gymId, ManagerAccessScope.TRAINERS);
@@ -343,12 +343,12 @@ public class SecurityService {
         }
         UserPrincipal user = currentUser();
         return user != null && user.getRole() == Role.TRAINER
-                && gymId.equals(user.getGymId())
+                && user.belongsToGym(gymId)
                 && trainerId != null && trainerId.equals(user.getTrainerId());
     }
 
     private boolean hasManagerScope(UserPrincipal user, Long gymId, ManagerAccessScope scope) {
-        return gymId.equals(user.getGymId())
+        return user.belongsToGym(gymId)
                 && user.getManagerId() != null
                 && gymManagerAccessRepository.existsByGymIdAndManagerIdAndScope(gymId, user.getManagerId(), scope);
     }
@@ -362,7 +362,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER) {
@@ -380,7 +380,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER) {
@@ -397,7 +397,7 @@ public class SecurityService {
         }
         return user.getRole() == Role.ADMIN
                 || ((user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER || user.getRole() == Role.TRAINER)
-                        && gymId.equals(user.getGymId()));
+                        && user.belongsToGym(gymId));
     }
 
     /** The owner (or admin) may view any payment; a trainer/manager may view only payments made to them. */
@@ -409,7 +409,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER) {
@@ -432,7 +432,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
@@ -450,7 +450,7 @@ public class SecurityService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (!gymId.equals(user.getGymId())) {
+        if (!user.belongsToGym(gymId)) {
             return false;
         }
         if (user.getRole() == Role.OWNER || user.getRole() == Role.MANAGER) {
