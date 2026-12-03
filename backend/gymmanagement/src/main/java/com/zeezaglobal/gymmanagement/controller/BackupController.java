@@ -33,7 +33,9 @@ import java.time.format.DateTimeFormatter;
  *
  * <p>Security: the path is NOT in SecurityConfig's permitAll list, so a valid
  * JWT is required, and {@code @PreAuthorize} further restricts it to the
- * ADMIN and OWNER roles (authorities are {@code ROLE_<name>} — see UserPrincipal).
+ * ADMIN and OWNER roles — plus the super admin (athul.6560@gmail.com), whose
+ * token carries the MEMBER role (authorities are {@code ROLE_<name>} — see
+ * UserPrincipal).
  */
 @RestController
 @RequestMapping("/api/admin/backup")
@@ -47,7 +49,7 @@ public class BackupController {
     private final DatabaseBackupTask databaseBackupTask;
 
     @GetMapping("/export")
-    @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'OWNER') or @security.isSuperAdmin()")
     public ResponseEntity<byte[]> exportDatabase() {
         byte[] zip = databaseExportService.exportDatabaseZip();
         String filename = "gymsuit-db-export-"
@@ -69,7 +71,7 @@ public class BackupController {
      * configuring it.
      */
     @PostMapping("/run-now")
-    @PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'OWNER') or @security.isSuperAdmin()")
     public ResponseEntity<String> runBackupNow() {
         return ResponseEntity.ok(databaseBackupTask.run());
     }
