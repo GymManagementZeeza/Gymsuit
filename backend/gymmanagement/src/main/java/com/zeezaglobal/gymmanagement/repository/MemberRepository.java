@@ -10,6 +10,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     List<Member> findAllByGymId(Long gymId);
 
+    long countByGymId(Long gymId);
+
     Optional<Member> findByIdAndGymId(Long id, Long gymId);
 
     Optional<Member> findByGymIdAndEmail(Long gymId, String email);
