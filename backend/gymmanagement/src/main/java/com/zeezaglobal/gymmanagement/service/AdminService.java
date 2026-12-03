@@ -60,6 +60,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -117,6 +118,7 @@ public class AdminService {
     private final GymService gymService;
     private final MemberService memberService;
     private final GymCache gymCache;
+    private final TransactionTemplate transactionTemplate;
     private final PaymentService paymentService;
     private final MemberPaymentService memberPaymentService;
     private final SecurityService securityService;
@@ -200,7 +202,7 @@ public class AdminService {
         refreshTokenRepository.deleteAllByUserId(userId);
         otpCodeRepository.deleteAllByEmail(user.getEmail());
         deleteCreatedChallenges(userId);
-        userRepository.delete(user);
+        userRepository.deleteById(userId);
     }
 
     /**
@@ -213,8 +215,26 @@ public class AdminService {
     public GymDeleteResult deleteGym(Long gymId) {
         Gym gym = gymService.getGymOrThrow(gymId);
         String gymName = gym.getName();
-        List<String> deleted = new ArrayList<>();
-        List<String> failed = new ArrayList<>();
+        try {
+            // One transaction for the whole wipe: a half-deleted gym is worse than a failed one.
+            return transactionTemplate.execute(status -> {
+                List<String> deleted = new ArrayList<>();
+                List<String> failed = new ArrayList<>();
+                deleteGymInTx(gymId, gym, deleted, failed);
+                if (!failed.isEmpty()) {
+                    throw new IllegalStateException(String.join("; ", failed));
+                }
+                log.info("Gym delete {}: deleted={}", gymName, deleted);
+                return new GymDeleteResult(gymId, gymName, deleted, failed);
+            });
+        } catch (Exception e) {
+            return new GymDeleteResult(gymId, gymName, List.of(),
+                    List.of("gym delete failed: " + rootMessage(e)));
+        }
+    }
+
+    private void deleteGymInTx(Long gymId, Gym gym, List<String> deleted, List<String> failed) {
+        String gymName = gym.getName();
         log.info("Super admin deleting gym {} ({}) with all its data", gymId, gymName);
 
         for (Member member : memberRepository.findAllByGymId(gymId)) {
@@ -261,7 +281,7 @@ public class AdminService {
             }
             try {
                 deleteUserKeyedRows(user.getId());
-                userRepository.delete(user);
+                userRepository.deleteById(user.getId());
                 deleted.add("user " + user.getEmail());
             } catch (Exception e) {
                 failed.add("user " + user.getEmail() + ": " + rootMessage(e));
@@ -269,14 +289,12 @@ public class AdminService {
         }
 
         try {
-            gymRepository.delete(gym);
+            gymRepository.deleteById(gymId);
             gymCache.evict(gymId);
             deleted.add("gym " + gymName);
         } catch (Exception e) {
             failed.add("gym " + gymName + ": " + rootMessage(e));
         }
-        log.info("Gym delete {}: deleted={} failed={}", gymName, deleted, failed);
-        return new GymDeleteResult(gymId, gymName, deleted, failed);
     }
 
     private void deleteGymMember(Gym gym, Member member, List<String> deleted, List<String> failed) {
@@ -319,9 +337,13 @@ public class AdminService {
             List<String> deleted = new ArrayList<>();
             List<String> failed = new ArrayList<>();
             try {
-                purgeOne(target, deleted, failed);
+                // Each target runs in its own transaction: entity deletes (remove) need a
+                // real transaction, and a failure rolls back only that target, never the batch.
+                transactionTemplate.executeWithoutResult(status -> purgeOne(target, deleted, failed));
             } catch (Exception e) {
                 // One bad target (e.g. a duplicate email match) must never abort the whole batch.
+                // The target's transaction rolled back, so nothing it reported as deleted persisted.
+                deleted.clear();
                 failed.add("purge failed: " + rootMessage(e));
             }
             log.info("Purge {}: deleted={} failed={}", target.email(), deleted, failed);
@@ -336,9 +358,10 @@ public class AdminService {
             failed.add("refusing to purge the super admin account");
             return;
         }
-        final Long userId = target.userId() != null
-                ? target.userId()
-                : userRepository.findByEmail(email).map(User::getId).orElse(null);
+        Long userId = target.userId();
+        if (userId == null) {
+            userId = userRepository.findByEmail(email).map(User::getId).orElse(null);
+        }
         if (userId != null) {
             deleteUserKeyedRows(userId);
             deleted.add("login data (userId " + userId
@@ -363,7 +386,7 @@ public class AdminService {
         if (userId != null) {
             userRepository.findById(userId).ifPresent(user -> {
                 try {
-                    userRepository.delete(user);
+                    userRepository.deleteById(user.getId());
                     deleted.add("user " + userId);
                 } catch (Exception e) {
                     failed.add("user " + userId + ": " + rootMessage(e));
@@ -379,7 +402,7 @@ public class AdminService {
             challengeInviteRepository.deleteAllByChallengeId(challengeId);
             challengeParticipantRepository.deleteAllByChallengeId(challengeId);
             challengeDailyProgressRepository.deleteAllByChallengeId(challengeId);
-            challengeRepository.delete(challenge);
+            challengeRepository.deleteById(challengeId);
         }
     }
 
@@ -410,7 +433,7 @@ public class AdminService {
             assigned.forEach(member -> member.setTrainer(null));
             memberRepository.saveAll(assigned);
             trainerCompensationRepository.findByTrainerId(trainerId)
-                    .ifPresent(trainerCompensationRepository::delete);
+                    .ifPresent(comp -> trainerCompensationRepository.deleteById(comp.getId()));
             trainingSessionRepository.deleteAll(trainingSessionRepository.findAllByTrainerId(trainerId));
             sessionRequestRepository.deleteAll(
                     sessionRequestRepository.findAllByGymIdAndTrainerId(gymId, trainerId));
@@ -418,7 +441,7 @@ public class AdminService {
                     paymentRepository.findAllByGymIdAndTrainerIdOrderByPeriodStartDesc(gymId, trainerId));
             trainerInviteRepository.deleteAll(
                     trainerInviteRepository.findAllByGymIdAndTrainerIdOrderByCreatedAtDesc(gymId, trainerId));
-            trainerRepository.delete(trainer);
+            trainerRepository.deleteById(trainerId);
             deleted.add("trainer " + trainerId + " (" + trainer.getGym().getName() + ")");
         } catch (Exception e) {
             failed.add("trainer " + trainerId + ": " + rootMessage(e));
@@ -443,11 +466,11 @@ public class AdminService {
                 }
                 gymManagerAccessRepository.deleteAllByGymIdAndManagerId(gym.getId(), managerId);
                 managerCompensationRepository.findByGymIdAndManagerId(gym.getId(), managerId)
-                        .ifPresent(managerCompensationRepository::delete);
+                        .ifPresent(comp -> managerCompensationRepository.deleteById(comp.getId()));
                 paymentRepository.deleteAll(
                         paymentRepository.findAllByGymIdAndManagerIdOrderByPeriodStartDesc(gym.getId(), managerId));
             }
-            managerRepository.delete(manager);
+            managerRepository.deleteById(managerId);
             deleted.add("manager " + managerId);
         } catch (Exception e) {
             failed.add("manager " + managerId + ": " + rootMessage(e));
