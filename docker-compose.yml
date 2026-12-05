@@ -72,6 +72,10 @@ services:
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-gymsuit}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-gymsuit-minio-secret}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9000}
+      BACKUP_LOCAL_DIR: /app/backups
+    volumes:
+      # Nightly DB backups (DatabaseBackupTask) must survive redeploys.
+      - backend-backups:/app/backups
 
   frontend:
     build:
@@ -139,3 +143,4 @@ volumes:
   rabbitmq-data:
   redis-data:
   minio-data:
+  backend-backups:

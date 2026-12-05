@@ -12,7 +12,8 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw clean package -DskipTests -B
 FROM eclipse-temurin:17-jre-alpine AS runner
 WORKDIR /app
 
-RUN addgroup -S spring && adduser -S spring -G spring
+RUN addgroup -S spring && adduser -S spring -G spring \
+    && mkdir -p /app/backups && chown spring:spring /app/backups
 USER spring
 
 COPY --from=builder /app/target/*.jar app.jar
