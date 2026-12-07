@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
@@ -30,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -199,6 +201,7 @@ fun WeightDetailScreen(onBackClick: () -> Unit = {}) {
     var range by remember { mutableStateOf(WeightRange.M3) }
     var offset by remember { mutableIntStateOf(0) }
     var showAddSheet by remember { mutableStateOf(false) }
+    var showScaleSheet by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<Pair<Double, Instant>?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
@@ -235,6 +238,18 @@ fun WeightDetailScreen(onBackClick: () -> Unit = {}) {
         reloadKey++
     }
 
+    /** Saves to Health Connect, asking for write access first if needed. */
+    fun addWeight(kg: Double, time: Instant) {
+        scope.launch {
+            if (manager.hasWeightWritePermission()) {
+                save(kg, time)
+            } else {
+                pendingSave = kg to time
+                permissionLauncher.launch(weightPermissions)
+            }
+        }
+    }
+
     LaunchedEffect(reloadKey) {
         isLoading = true
         if (isAvailable) {
@@ -258,6 +273,15 @@ fun WeightDetailScreen(onBackClick: () -> Unit = {}) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (isAvailable) {
+                ExtendedFloatingActionButton(
+                    onClick = { showScaleSheet = true },
+                    icon = { Icon(Icons.Outlined.Bluetooth, contentDescription = null) },
+                    text = { Text("Weigh with scale") }
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text("Weight") },
@@ -276,7 +300,7 @@ fun WeightDetailScreen(onBackClick: () -> Unit = {}) {
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
@@ -349,6 +373,12 @@ fun WeightDetailScreen(onBackClick: () -> Unit = {}) {
                 }
             }
 
+            history.lastOrNull()?.let { latest ->
+                item {
+                    BodyCompositionCard(kg = latest.kg, modifier = Modifier.padding(top = 16.dp))
+                }
+            }
+
             if (buckets.isNotEmpty()) {
                 item {
                     Row(
@@ -394,14 +424,17 @@ fun WeightDetailScreen(onBackClick: () -> Unit = {}) {
                 showAddSheet = false
                 val time = if (date == today) Instant.now()
                 else date.atTime(12, 0).atZone(zone).toInstant()
-                scope.launch {
-                    if (manager.hasWeightWritePermission()) {
-                        save(kg, time)
-                    } else {
-                        pendingSave = kg to time
-                        permissionLauncher.launch(weightPermissions)
-                    }
-                }
+                addWeight(kg, time)
+            }
+        )
+    }
+
+    if (showScaleSheet) {
+        ScaleWeighInSheet(
+            onDismiss = { showScaleSheet = false },
+            onSave = { kg ->
+                showScaleSheet = false
+                addWeight(kg, Instant.now())
             }
         )
     }
