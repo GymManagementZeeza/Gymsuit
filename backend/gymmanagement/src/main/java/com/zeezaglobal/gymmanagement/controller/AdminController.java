@@ -96,7 +96,8 @@ public class AdminController {
      * Purges everything belonging to ONE account — member/trainer/manager records
      * plus all linked data. One account per call, no bulk delete. Needs a fresh OTP:
      * the super admin requests a code with POST /api/mobile/auth/send-otp (their own
-     * email) and sends it here. The super admin's own account can never be purged.
+     * email) and sends it here. The super admin's own account can be purged too —
+     * it deletes the login itself along with all its data.
      */
     @PostMapping("/purge")
     public PurgeResult purge(@Valid @RequestBody AdminPurgeRequest request,
