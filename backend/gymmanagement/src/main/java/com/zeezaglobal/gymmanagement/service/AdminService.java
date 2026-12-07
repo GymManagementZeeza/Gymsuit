@@ -341,7 +341,8 @@ public class AdminService {
      * one (e.g. a linked row refusing the delete) never stops the rest. There is no
      * wrapping transaction — each repository call commits on its own — so a target can
      * end up partially purged, and its result says exactly what happened. The super
-     * admin's own account can never be purged.
+     * admin's own account can be purged too — it deletes the login itself along
+     * with all its data.
      */
     /** Verifies a fresh OTP for the super admin's own email — one code, one permanent delete. */
     private void requireDeleteOtp(String adminEmail, String otp) {
@@ -352,7 +353,7 @@ public class AdminService {
      * Purges everything belonging to ONE account — member/trainer/manager records
      * plus all linked data. One account per call, no bulk delete. Needs a fresh OTP
      * from the super admin (5 minutes, single-use). The super admin's own account
-     * can never be purged.
+     * can be purged too — it deletes the login itself along with all its data.
      */
     public PurgeResult purge(AdminPurgeRequest request, String adminEmail) {
         requireDeleteOtp(adminEmail, request.otp());
@@ -374,10 +375,8 @@ public class AdminService {
 
     private void purgeOne(AdminPurgeRequest request, List<String> deleted, List<String> failed) {
         String email = request.email();
-        if (securityService.isSuperAdminEmail(email)) {
-            failed.add("refusing to purge the super admin account");
-            return;
-        }
+        // The super admin account can be purged too (owner's call, Dec 2026):
+        // purging it deletes the login itself along with all its data.
         final Long userId = request.userId() != null
                 ? request.userId()
                 : userRepository.findByEmail(email).map(User::getId).orElse(null);
