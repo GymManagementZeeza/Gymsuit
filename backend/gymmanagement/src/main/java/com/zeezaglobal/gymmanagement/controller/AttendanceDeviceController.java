@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -46,10 +47,12 @@ public class AttendanceDeviceController {
         return ResponseEntity.status(HttpStatus.CREATED).body(deviceService.register(gymId, request));
     }
 
+    /** Forcing discards blocked members' fingerprint copies, so it takes the same right as blocking them. */
     @DeleteMapping("/{deviceId}")
-    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
-    public ResponseEntity<Void> remove(@PathVariable Long gymId, @PathVariable Long deviceId) {
-        deviceService.remove(gymId, deviceId);
+    @PreAuthorize("#force ? @security.canManageGym(#gymId) : @security.canManageGymCheckIns(#gymId)")
+    public ResponseEntity<Void> remove(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                       @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        deviceService.remove(gymId, deviceId, force);
         return ResponseEntity.noContent().build();
     }
 

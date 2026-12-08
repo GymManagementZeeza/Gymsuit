@@ -42,8 +42,8 @@ export function addAttendanceDevice(gymId: number, serialNumber: string, name: s
   });
 }
 
-export function removeAttendanceDevice(gymId: number, deviceId: number) {
-  return authFetch<void>(`/api/gyms/${gymId}/attendance-devices/${deviceId}`, { method: "DELETE" });
+export function removeAttendanceDevice(gymId: number, deviceId: number, force = false) {
+  return authFetch<void>(`/api/gyms/${gymId}/attendance-devices/${deviceId}?force=${force}`, { method: "DELETE" });
 }
 
 export function listDeviceScans(gymId: number) {

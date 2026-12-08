@@ -61,13 +61,14 @@ public class AttendanceDeviceService {
     }
 
     @Transactional
-    public void remove(Long gymId, Long deviceId) {
+    public void remove(Long gymId, Long deviceId, boolean force) {
         AttendanceDevice device = getOrThrow(gymId, deviceId);
         // Removing the device would throw away the only copy of blocked members' fingerprints.
         boolean holdsMembers = deviceUserRepository.findAllByDeviceId(deviceId).stream()
                 .anyMatch(user -> user.getState() == DeviceUser.State.BLOCKED
                         || user.getState() == DeviceUser.State.RESTORING);
-        if (holdsMembers) {
+        // force is for a device that is broken or gone, where nothing can be restored anyway.
+        if (holdsMembers && !force) {
             throw new ConflictException("Turn door blocking off and wait for members to be restored first");
         }
         delete(device);

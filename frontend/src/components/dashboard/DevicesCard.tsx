@@ -123,8 +123,16 @@ export default function DevicesCard({ gymId, members, feed }: {
               variant="ghost"
               className="px-3 py-1.5 text-[11px]"
               onClick={() => {
-                if (!busy && window.confirm(`Remove device ${device.serialNumber}? Its scan log is deleted; check-ins stay.`)) {
-                  run(() => removeAttendanceDevice(gymId, device.id));
+                if (busy) return;
+                // Members GymSuit has taken off this device, whose only fingerprint copy goes with it.
+                const held = door?.entries.filter(
+                  (e) => e.deviceId === device.id && (e.state === "BLOCKED" || e.state === "RESTORING")
+                ).length ?? 0;
+                const question = held
+                  ? `${held === 1 ? "1 member is" : `${held} members are`} blocked from this device. Removing it deletes their saved fingerprints, and they must be enrolled again.\n\nIf the device still works, press Cancel and use "Turn off and restore everyone" first.\n\nRemove anyway?`
+                  : `Remove device ${device.serialNumber}? Its scan log is deleted; check-ins stay.`;
+                if (window.confirm(question)) {
+                  run(() => removeAttendanceDevice(gymId, device.id, held > 0));
                 }
               }}
             >
