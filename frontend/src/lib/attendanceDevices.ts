@@ -7,6 +7,8 @@ export type AttendanceDevice = {
   lastSeenAt: string | null;
   blockingMode: "OFF" | "TEST" | "ALL";
   testMemberId: number | null;
+  greetingMode: "OFF" | "TEST" | "ALL";
+  greetingTestMemberId: number | null;
 };
 
 export type DoorStatus = {
@@ -84,4 +86,22 @@ export function startEnrollment(gymId: number, deviceId: number, memberId: numbe
 
 export function getEnrollment(gymId: number, deviceId: number, enrollmentId: number) {
   return authFetch<Enrollment>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/enrollments/${enrollmentId}`);
+}
+
+export function setGreetings(
+  gymId: number,
+  deviceId: number,
+  mode: AttendanceDevice["greetingMode"],
+  testMemberId: number | null
+) {
+  return authFetch<AttendanceDevice>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/greetings`, {
+    method: "PUT",
+    body: JSON.stringify({ mode, testMemberId }),
+  });
+}
+
+export function deleteFingerprints(gymId: number, deviceId: number, memberId: number) {
+  return authFetch<Enrollment>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/members/${memberId}/fingerprints`, {
+    method: "DELETE",
+  });
 }

@@ -52,6 +52,7 @@ public class DoorAccessService {
     private final MemberRepository memberRepository;
     private final MemberSubscriptionRepository subscriptionRepository;
     private final BiometricCipher cipher;
+    private final DeviceGreetingService greetingService;
 
     private final Map<Long, LocalDateTime> lastReconciled = new ConcurrentHashMap<>();
 
@@ -63,6 +64,7 @@ public class DoorAccessService {
         LocalDateTime last = lastReconciled.get(deviceId);
         if (last == null || last.isBefore(now.minusSeconds(5))) {
             reconcile(device);
+            greetingService.reconcile(device);
             lastReconciled.put(deviceId, now);
         }
 
@@ -119,8 +121,10 @@ public class DoorAccessService {
                     .orElse(null);
             // Only the name is sent, so an existing user's role, card and password are not overwritten.
             case ENROLL_USER -> memberRepository.findById(command.getMemberId())
-                    .map(member -> "DATA UPDATE USERINFO " + pin + "\tName=" + deviceName(member))
+                    .map(member -> "DATA UPDATE USERINFO " + pin + "\tName=" + DeviceUserRecords.fullName(member))
                     .orElse(null);
+            case DELETE_FINGERS -> "DATA DELETE FINGERTMP " + pin;
+            case GREET_QUERY, GREET_SET -> greetingService.render(command);
             case ENROLL_FINGER -> "ENROLL_FP " + pin + "\tFID=" + command.getFingerId() + "\tRETRY=3\tOVERWRITE=1";
         };
     }
@@ -168,12 +172,22 @@ public class DoorAccessService {
             if (!pin.matches("\\d{1,18}")) {
                 return;
             }
+            if (isUser) {
+                greetingService.userReceived(deviceId, Long.parseLong(pin), record);
+            }
             DeviceUser user = userRepository.findByDeviceIdAndMemberId(deviceId, Long.parseLong(pin)).orElse(null);
             if (user == null || user.getState() != State.BACKING_UP) {
                 return;
             }
             if (isUser) {
-                user.setUserData(cipher.encrypt(record));
+                // Never preserve a greeting as someone's name: restore their real one.
+                String name = DeviceUserRecords.nameOf(record);
+                String kept = name.startsWith("Welcome ") || name.startsWith("Bye ")
+                        ? memberRepository.findById(user.getMemberId())
+                                .map(member -> DeviceUserRecords.withName(record, DeviceUserRecords.fullName(member)))
+                                .orElse(record)
+                        : record;
+                user.setUserData(cipher.encrypt(kept));
                 user.setBackedUpAt(LocalDateTime.now());
                 userRepository.save(user);
             } else if (fields.getOrDefault("FID", "").matches("\\d") && !fields.getOrDefault("TMP", "").isEmpty()) {
@@ -343,27 +357,15 @@ public class DoorAccessService {
 
     private List<DeviceCommand> doorCommands(Long deviceId, Long memberId) {
         return commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId).stream()
-                .filter(command -> !command.getType().isEnrollment())
+                .filter(command -> command.getType().isDoor())
                 .toList();
-    }
-
-    private static String deviceName(Member member) {
-        String name = (member.getFirstName() + " " + member.getLastName()).replaceAll("\\p{Cntrl}", " ").strip();
-        // The terminal's name field is short.
-        return name.length() > 24 ? name.substring(0, 24) : name;
     }
 
     /** Puts the member on the device and asks it to capture a finger now. */
     @Transactional
     public EnrollmentResponse enroll(Long gymId, Long deviceId, EnrollmentRequest request) {
-        AttendanceDevice device = deviceRepository.findByIdAndGymId(deviceId, gymId)
-                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        AttendanceDevice device = onlineDeviceFor(gymId, deviceId, request.memberId());
         Long memberId = request.memberId();
-        memberRepository.findByIdAndGymId(memberId, gymId)
-                .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + memberId));
-        if (device.getLastSeenAt() == null || device.getLastSeenAt().isBefore(LocalDateTime.now().minusMinutes(3))) {
-            throw new BadRequestException("The device is offline");
-        }
         boolean blocking = "ALL".equals(device.getBlockingMode())
                 || ("TEST".equals(device.getBlockingMode()) && memberId.equals(device.getTestMemberId()));
         boolean paidUp = subscriptionRepository.findByGymIdAndMemberIdAndStatus(gymId, memberId, SubscriptionStatus.ACTIVE)
@@ -372,25 +374,49 @@ public class DoorAccessService {
         if (blocking && !paidUp) {
             throw new BadRequestException("Door blocking would remove them again. Give them an active plan first");
         }
+        clearForNewRequest(deviceId, memberId);
+
+        queue(deviceId, memberId, Type.ENROLL_USER, null);
+        return enrollment(queue(deviceId, memberId, Type.ENROLL_FINGER, request.fingerId()));
+    }
+
+    /** Removes every fingerprint the member has on the device. The user, card and password stay. */
+    @Transactional
+    public EnrollmentResponse deleteFingerprints(Long gymId, Long deviceId, Long memberId) {
+        onlineDeviceFor(gymId, deviceId, memberId);
+        clearForNewRequest(deviceId, memberId);
+        return enrollment(queue(deviceId, memberId, Type.DELETE_FINGERS, null));
+    }
+
+    private AttendanceDevice onlineDeviceFor(Long gymId, Long deviceId, Long memberId) {
+        AttendanceDevice device = deviceRepository.findByIdAndGymId(deviceId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        memberRepository.findByIdAndGymId(memberId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + memberId));
+        if (device.getLastSeenAt() == null || device.getLastSeenAt().isBefore(LocalDateTime.now().minusMinutes(3))) {
+            throw new BadRequestException("The device is offline");
+        }
+        return device;
+    }
+
+    private void clearForNewRequest(Long deviceId, Long memberId) {
         userRepository.findByDeviceIdAndMemberId(deviceId, memberId).ifPresent(row -> {
             if (row.getState() == State.BLOCKED || row.getState() == State.RESTORING) {
-                throw new BadRequestException("Their access is still being restored. Try again in a minute");
+                throw new BadRequestException("This member is blocked or being restored. "
+                        + "Give them an active plan and wait a minute");
             }
             forget(row);
         });
         // A newer request replaces one the device hasn't finished.
         commandRepository.deleteAll(commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId)
                 .stream().filter(command -> command.getType().isEnrollment()).toList());
-
-        queue(deviceId, memberId, Type.ENROLL_USER, null);
-        return enrollment(queue(deviceId, memberId, Type.ENROLL_FINGER, request.fingerId()));
     }
 
     public EnrollmentResponse enrollmentStatus(Long gymId, Long deviceId, Long commandId) {
         deviceRepository.findByIdAndGymId(deviceId, gymId)
                 .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
         return commandRepository.findById(commandId)
-                .filter(c -> c.getDeviceId().equals(deviceId) && c.getType() == Type.ENROLL_FINGER)
+                .filter(c -> c.getDeviceId().equals(deviceId) && (c.getType() == Type.ENROLL_FINGER || c.getType() == Type.DELETE_FINGERS))
                 .map(DoorAccessService::enrollment)
                 .orElseThrow(() -> new ResourceNotFoundException("Enrollment not found: " + commandId));
     }
@@ -412,6 +438,8 @@ public class DoorAccessService {
     public void memberDeleted(Long gymId, Long memberId) {
         for (AttendanceDevice device : deviceRepository.findAllByGymIdOrderByIdAsc(gymId)) {
             userRepository.findByDeviceIdAndMemberId(device.getId(), memberId).ifPresent(this::forget);
+            // A pending rename would write the deleted member back onto the device.
+            greetingService.forget(device.getId(), memberId);
             if ("ALL".equals(device.getBlockingMode())
                     || ("TEST".equals(device.getBlockingMode()) && memberId.equals(device.getTestMemberId()))) {
                 queue(device.getId(), memberId, Type.DELETE_USER, null);

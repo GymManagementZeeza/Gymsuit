@@ -19,5 +19,9 @@ public interface DevicePunchRepository extends JpaRepository<DevicePunch, Long> 
     List<DevicePunch> findAllByDeviceIdInAndMembershipIssueNotNullAndPunchTimeAfterOrderByPunchTimeDesc(
             Collection<Long> deviceIds, LocalDateTime after);
 
+    @org.springframework.data.jpa.repository.Query(
+            "select distinct p.memberId from DevicePunch p where p.deviceId = :deviceId and p.memberId is not null")
+    List<Long> findMemberIdsByDeviceId(@org.springframework.data.repository.query.Param("deviceId") Long deviceId);
+
     void deleteAllByDeviceId(Long deviceId);
 }

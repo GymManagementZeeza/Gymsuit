@@ -87,7 +87,7 @@ class DoorAccessServiceTest {
 
         when(devices.findById(9L)).thenReturn(Optional.of(device));
         service = new DoorAccessService(devices, userRepo, fingerRepo, commandRepo, members, subscriptionRepo,
-                new BiometricCipher("", "test-secret"));
+                new BiometricCipher("", "test-secret"), mock(DeviceGreetingService.class));
     }
 
     private static <T> T keep(List<T> list, T item) {
@@ -191,6 +191,15 @@ class DoorAccessServiceTest {
 
         service.commandResults(9L, "ID=" + started.id() + "&Return=-4&CMD=ENROLL_FP");
         assertEquals("FAILED", service.enrollmentStatus(1L, 9L, started.id()).state());
+    }
+
+    @Test
+    void deletesFingerprintsOnce() {
+        device.setLastSeenAt(LocalDateTime.now());
+        var started = service.deleteFingerprints(1L, 9L, 42L);
+        assertTrue(service.commandsFor(9L).contains("DATA DELETE FINGERTMP PIN=42"));
+        service.commandResults(9L, "ID=" + started.id() + "&Return=0&CMD=DATA");
+        assertEquals("DONE", service.enrollmentStatus(1L, 9L, started.id()).state());
     }
 
     @Test

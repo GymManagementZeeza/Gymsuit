@@ -61,12 +61,27 @@ public class AttendanceDeviceController {
         return deviceService.setBlocking(gymId, deviceId, request);
     }
 
+    /** "Welcome" and "Bye" on the device screen. */
+    @PutMapping("/{deviceId}/greetings")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public AttendanceDeviceResponse setGreetings(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                 @Valid @RequestBody DoorBlockingRequest request) {
+        return deviceService.setGreetings(gymId, deviceId, request);
+    }
+
     /** The person still places their finger on the device; this only starts it from the web. */
     @PostMapping("/{deviceId}/enrollments")
     @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
     public EnrollmentResponse enroll(@PathVariable Long gymId, @PathVariable Long deviceId,
                                      @Valid @RequestBody EnrollmentRequest request) {
         return doorAccessService.enroll(gymId, deviceId, request);
+    }
+
+    @DeleteMapping("/{deviceId}/members/{memberId}/fingerprints")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrollmentResponse deleteFingerprints(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                 @PathVariable Long memberId) {
+        return doorAccessService.deleteFingerprints(gymId, deviceId, memberId);
     }
 
     @GetMapping("/{deviceId}/enrollments/{enrollmentId}")

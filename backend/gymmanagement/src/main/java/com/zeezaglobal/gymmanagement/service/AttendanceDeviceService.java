@@ -12,6 +12,7 @@ import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.repository.DeviceUserRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceFingerprintRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceCommandRepository;
+import com.zeezaglobal.gymmanagement.repository.DeviceGreetingRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberSubscriptionRepository;
 import com.zeezaglobal.gymmanagement.exception.ConflictException;
@@ -36,6 +37,7 @@ public class AttendanceDeviceService {
     private final DeviceUserRepository deviceUserRepository;
     private final DeviceFingerprintRepository fingerprintRepository;
     private final DeviceCommandRepository commandRepository;
+    private final DeviceGreetingRepository greetingRepository;
     private final MemberRepository memberRepository;
     private final MemberSubscriptionRepository subscriptionRepository;
 
@@ -79,6 +81,7 @@ public class AttendanceDeviceService {
 
     private void delete(AttendanceDevice device) {
         commandRepository.deleteAllByDeviceId(device.getId());
+        greetingRepository.deleteAll(greetingRepository.findAllByDeviceId(device.getId()));
         fingerprintRepository.deleteAllByDeviceId(device.getId());
         deviceUserRepository.deleteAll(deviceUserRepository.findAllByDeviceId(device.getId()));
         punchRepository.deleteAllByDeviceId(device.getId());
@@ -93,6 +96,17 @@ public class AttendanceDeviceService {
         }
         device.setBlockingMode(request.mode());
         device.setTestMemberId(request.mode().equals("TEST") ? request.testMemberId() : null);
+        return AttendanceDeviceResponse.fromEntity(deviceRepository.save(device));
+    }
+
+    public AttendanceDeviceResponse setGreetings(Long gymId, Long deviceId, DoorBlockingRequest request) {
+        AttendanceDevice device = getOrThrow(gymId, deviceId);
+        if (request.mode().equals("TEST") && (request.testMemberId() == null
+                || memberRepository.findByIdAndGymId(request.testMemberId(), gymId).isEmpty())) {
+            throw new BadRequestException("Enter the member ID of a member in this gym to test with");
+        }
+        device.setGreetingMode(request.mode());
+        device.setGreetingTestMemberId(request.mode().equals("TEST") ? request.testMemberId() : null);
         return AttendanceDeviceResponse.fromEntity(deviceRepository.save(device));
     }
 

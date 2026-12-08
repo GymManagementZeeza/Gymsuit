@@ -2,6 +2,7 @@
 
 /* Biometric terminals that push scans to GymSuit over ADMS: register by serial number, see what arrives. */
 import { useState } from "react";
+import DeviceGreetings from "@/components/dashboard/DeviceGreetings";
 import DoorBlocking from "@/components/dashboard/DoorBlocking";
 import EnrollFingerprint from "@/components/dashboard/EnrollFingerprint";
 import { FlexButton, FlexCard, FlexPill } from "@/components/dashboard/ui";
@@ -9,6 +10,7 @@ import {
   addAttendanceDevice,
   removeAttendanceDevice,
   setDoorBlocking,
+  setGreetings,
   type DeviceScan,
 } from "@/lib/attendanceDevices";
 import { isOnline, type DeviceFeed } from "@/hooks/useDeviceFeed";
@@ -128,6 +130,12 @@ export default function DevicesCard({ gymId, members, feed }: {
             >
               Remove
             </FlexButton>
+            <DeviceGreetings
+              device={device}
+              busy={busy}
+              memberName={memberName}
+              onChange={(mode, testMemberId) => run(() => setGreetings(gymId, device.id, mode, testMemberId))}
+            />
             <DoorBlocking
               device={device}
               status={door}

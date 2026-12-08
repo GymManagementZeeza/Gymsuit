@@ -50,4 +50,10 @@ public class AttendanceDevice {
     private String blockingMode;
 
     private Long testMemberId;
+
+    /** Screen greetings: OFF, TEST (only greetingTestMemberId) or ALL. Null means OFF. */
+    @Column(length = 8)
+    private String greetingMode;
+
+    private Long greetingTestMemberId;
 }

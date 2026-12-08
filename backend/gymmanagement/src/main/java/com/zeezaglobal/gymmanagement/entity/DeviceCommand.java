@@ -16,11 +16,21 @@ import java.time.LocalDateTime;
 public class DeviceCommand {
 
     public enum Type {
-        QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER, ENROLL_USER, ENROLL_FINGER;
+        QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER, ENROLL_USER, ENROLL_FINGER,
+        GREET_QUERY, GREET_SET, DELETE_FINGERS;
 
         /** Started by a person standing at the device, so never replayed later. */
         public boolean isEnrollment() {
-            return this == ENROLL_USER || this == ENROLL_FINGER;
+            return this == ENROLL_USER || this == ENROLL_FINGER || this == DELETE_FINGERS;
+        }
+
+        /** Renaming a user to change the greeting on the device screen. */
+        public boolean isGreeting() {
+            return this == GREET_QUERY || this == GREET_SET;
+        }
+
+        public boolean isDoor() {
+            return !isEnrollment() && !isGreeting();
         }
     }
 
