@@ -14,6 +14,7 @@ import {
   FlexStatCard,
 } from "@/components/dashboard/ui";
 import DevicesCard, { formatDateTime, issueLabel } from "@/components/dashboard/DevicesCard";
+import EntryExitLog from "@/components/dashboard/EntryExitLog";
 import { isOnline, useDeviceFeed } from "@/hooks/useDeviceFeed";
 import { useSession } from "@/hooks/useSession";
 import { listMembers, type Member } from "@/lib/members";
@@ -354,6 +355,8 @@ function EntryControl({ gymId, checkInFeed, deviceFeed }: {
           </FlexCard>
         )}
       </section>
+
+      {gymId !== null && <EntryExitLog gymId={gymId} members={members} />}
 
       {installed === false && (
         <section className="grid gap-4 lg:grid-cols-2">
