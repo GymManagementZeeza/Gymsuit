@@ -72,6 +72,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**", "/api/mobile/auth/**", "/api/mobile/onboarding/**", "/api/health", "/api/version", "/api/gyms/search", "/api/ai/**", "/api/exercise-gifs/**", "/api/trainer-invites/**", "/api/nutritionist-invites/**", "/api/public/**").permitAll()
+                        // Attendance terminals can't log in; AdmsController accepts only registered serial numbers.
+                        .requestMatchers("/iclock/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, ex) ->

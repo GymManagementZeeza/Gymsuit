@@ -21,5 +21,7 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
 
     List<CheckIn> findAllByCheckOutTimeIsNullAndCheckInTimeBefore(LocalDateTime cutoff);
 
+    Optional<CheckIn> findFirstByGymIdAndMemberIdOrderByCheckInTimeDesc(Long gymId, Long memberId);
+
     void deleteAllByMemberId(Long memberId);
 }

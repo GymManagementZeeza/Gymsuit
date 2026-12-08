@@ -20,7 +20,7 @@ import java.util.List;
 public class CheckInService {
 
     /** No one stays "checked in" forever if they forget to tap out — capped at 4 hours. */
-    private static final long MAX_VISIT_HOURS = 4;
+    static final long MAX_VISIT_HOURS = 4;
 
     private final CheckInRepository checkInRepository;
     private final MemberRepository memberRepository;

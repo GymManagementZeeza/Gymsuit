@@ -116,6 +116,7 @@ public class AdminService {
     private final StepBadgeRepository stepBadgeRepository;
     private final UserPointTransactionRepository userPointTransactionRepository;
     private final GymService gymService;
+    private final AttendanceDeviceService attendanceDeviceService;
     private final MemberService memberService;
     private final GymCache gymCache;
     private final TransactionTemplate transactionTemplate;
@@ -255,6 +256,7 @@ public class AdminService {
             membershipPlanRepository.deleteAll(membershipPlanRepository.findAllByGymId(gymId));
             trainerInviteRepository.deleteAll(trainerInviteRepository.findAllByGymId(gymId));
             gymActivityRepository.deleteAllByGymId(gymId);
+            attendanceDeviceService.removeAll(gymId);
             trainerWorkoutSuggestionRepository.deleteAllByGymId(gymId);
             gymManagerAccessRepository.deleteAll(gymManagerAccessRepository.findAllByGymId(gymId));
             Set<Manager> managers = new HashSet<>();

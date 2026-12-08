@@ -13,6 +13,7 @@ import {
   FlexPill,
   FlexStatCard,
 } from "@/components/dashboard/ui";
+import DevicesCard from "@/components/dashboard/DevicesCard";
 import { useSession } from "@/hooks/useSession";
 import { listMembers, type Member } from "@/lib/members";
 import { listActiveCheckIns, forceCheckOut, type CheckIn } from "@/lib/checkins";
@@ -135,7 +136,7 @@ function useCheckInFeed() {
     }
   };
 
-  return { checkIns, members, loading, error, now, checkingOutId, handleCheckOut };
+  return { gymId: session?.gymId, role: session?.role, checkIns, members, loading, error, now, checkingOutId, handleCheckOut };
 }
 
 function CheckOutButton({ busy, onCheckOut }: { busy: boolean; onCheckOut: () => void }) {
@@ -218,7 +219,7 @@ function LiveFloor() {
 }
 
 function EntryControl() {
-  const { checkIns, members, loading, error, now, checkingOutId, handleCheckOut } = useCheckInFeed();
+  const { gymId, role, checkIns, members, loading, error, now, checkingOutId, handleCheckOut } = useCheckInFeed();
 
   const today = useMemo(
     () => new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date(now)),
@@ -253,6 +254,8 @@ function EntryControl() {
           }
         />
       </div>
+
+      {gymId && role !== "TRAINER" && <DevicesCard gymId={gymId} members={members} />}
 
       <section className="grid gap-4 xl:grid-cols-12">
         <FlexCard className="xl:col-span-5">

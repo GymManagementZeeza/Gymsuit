@@ -1,0 +1,12 @@
+package com.zeezaglobal.gymmanagement.dto;
+
+import com.zeezaglobal.gymmanagement.entity.AttendanceDevice;
+
+import java.time.LocalDateTime;
+
+public record AttendanceDeviceResponse(Long id, String serialNumber, String name, LocalDateTime lastSeenAt) {
+    public static AttendanceDeviceResponse fromEntity(AttendanceDevice device) {
+        return new AttendanceDeviceResponse(
+                device.getId(), device.getSerialNumber(), device.getName(), device.getLastSeenAt());
+    }
+}
