@@ -17,4 +17,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Optional<Member> findByGymIdAndEmail(Long gymId, String email);
 
     List<Member> findAllByTrainerId(Long trainerId);
+
+    /** Ids only: door blocking asks every few seconds and must not load whole member records. */
+    @org.springframework.data.jpa.repository.Query("select m.id from Member m where m.gym.id = :gymId")
+    List<Long> findIdsByGymId(@org.springframework.data.repository.query.Param("gymId") Long gymId);
 }

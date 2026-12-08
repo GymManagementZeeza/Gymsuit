@@ -68,3 +68,20 @@ export function setDoorBlocking(
     body: JSON.stringify({ mode, testMemberId }),
   });
 }
+
+export type Enrollment = {
+  id: number;
+  state: "WAITING" | "ON_DEVICE" | "DONE" | "FAILED";
+  returnCode: number | null;
+};
+
+export function startEnrollment(gymId: number, deviceId: number, memberId: number, fingerId: number) {
+  return authFetch<Enrollment>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/enrollments`, {
+    method: "POST",
+    body: JSON.stringify({ memberId, fingerId }),
+  });
+}
+
+export function getEnrollment(gymId: number, deviceId: number, enrollmentId: number) {
+  return authFetch<Enrollment>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/enrollments/${enrollmentId}`);
+}

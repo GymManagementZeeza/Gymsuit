@@ -44,7 +44,7 @@ public class AdmsController {
                 OPERLOGStamp=9999
                 ATTPHOTOStamp=9999
                 ErrorDelay=30
-                Delay=10
+                Delay=3
                 TransTimes=00:00;12:00
                 TransInterval=1
                 TransFlag=TransData AttLog

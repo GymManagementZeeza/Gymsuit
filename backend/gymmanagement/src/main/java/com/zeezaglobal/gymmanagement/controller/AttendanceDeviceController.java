@@ -5,7 +5,10 @@ import com.zeezaglobal.gymmanagement.dto.AttendanceDeviceResponse;
 import com.zeezaglobal.gymmanagement.dto.DeviceScanResponse;
 import com.zeezaglobal.gymmanagement.dto.DoorBlockingRequest;
 import com.zeezaglobal.gymmanagement.dto.DoorStatusResponse;
+import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
+import com.zeezaglobal.gymmanagement.dto.EnrollmentResponse;
 import com.zeezaglobal.gymmanagement.service.AttendanceDeviceService;
+import com.zeezaglobal.gymmanagement.service.DoorAccessService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -28,6 +31,7 @@ import java.util.List;
 public class AttendanceDeviceController {
 
     private final AttendanceDeviceService deviceService;
+    private final DoorAccessService doorAccessService;
 
     @GetMapping
     @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
@@ -55,6 +59,21 @@ public class AttendanceDeviceController {
     public AttendanceDeviceResponse setBlocking(@PathVariable Long gymId, @PathVariable Long deviceId,
                                                 @Valid @RequestBody DoorBlockingRequest request) {
         return deviceService.setBlocking(gymId, deviceId, request);
+    }
+
+    /** The person still places their finger on the device; this only starts it from the web. */
+    @PostMapping("/{deviceId}/enrollments")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrollmentResponse enroll(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                     @Valid @RequestBody EnrollmentRequest request) {
+        return doorAccessService.enroll(gymId, deviceId, request);
+    }
+
+    @GetMapping("/{deviceId}/enrollments/{enrollmentId}")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrollmentResponse enrollmentStatus(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                               @PathVariable Long enrollmentId) {
+        return doorAccessService.enrollmentStatus(gymId, deviceId, enrollmentId);
     }
 
     @GetMapping("/door-status")

@@ -1,74 +1,51 @@
 "use client";
 
 /* Biometric terminals that push scans to GymSuit over ADMS: register by serial number, see what arrives. */
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import DoorBlocking from "@/components/dashboard/DoorBlocking";
+import EnrollFingerprint from "@/components/dashboard/EnrollFingerprint";
 import { FlexButton, FlexCard, FlexPill } from "@/components/dashboard/ui";
 import {
   addAttendanceDevice,
-  getDoorStatus,
-  listAttendanceDevices,
-  listDeviceAlerts,
-  listDeviceScans,
   removeAttendanceDevice,
   setDoorBlocking,
-  type AttendanceDevice,
   type DeviceScan,
-  type DoorStatus,
 } from "@/lib/attendanceDevices";
+import { isOnline, type DeviceFeed } from "@/hooks/useDeviceFeed";
 import type { Member } from "@/lib/members";
 
 const microLabel = "text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400";
 const input = "rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 outline-none focus:border-stone-400";
 
-const formatDateTime = (iso: string) =>
+export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-const issueLabel = (scan: DeviceScan) =>
+export const issueLabel = (scan: DeviceScan) =>
   scan.planEndedOn
     ? `Plan ended ${new Date(`${scan.planEndedOn}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
     : "No active plan";
 
-/** The device polls every few seconds and the server records it once a minute. */
-const isOnline = (device: AttendanceDevice) =>
-  device.lastSeenAt !== null && Date.now() - new Date(device.lastSeenAt).getTime() < 3 * 60000;
-
-export default function DevicesCard({ gymId, members }: { gymId: number; members: Map<number, Member> }) {
-  const [devices, setDevices] = useState<AttendanceDevice[] | null>(null);
-  const [scans, setScans] = useState<DeviceScan[]>([]);
-  const [alerts, setAlerts] = useState<DeviceScan[]>([]);
-  const [door, setDoor] = useState<DoorStatus | null>(null);
+export default function DevicesCard({ gymId, members, feed }: {
+  gymId: number;
+  members: Map<number, Member>;
+  feed: DeviceFeed;
+}) {
+  const { devices, alerts, door, reload } = feed;
   const [serialNumber, setSerialNumber] = useState("");
   const [name, setName] = useState("");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    Promise.all([listAttendanceDevices(gymId), listDeviceScans(gymId), listDeviceAlerts(gymId), getDoorStatus(gymId)])
-      .then(([deviceList, scanList, alertList, doorStatus]) => {
-        setDoor(doorStatus);
-        setAlerts(alertList);
-        setDevices(deviceList);
-        setScans(scanList);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load devices."));
-  }, [gymId]);
-
-  useEffect(() => {
-    load();
-    const interval = setInterval(load, 30000);
-    return () => clearInterval(interval);
-  }, [load]);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const error = actionError ?? feed.error;
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await action();
-      load();
+      reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That didn't work.");
+      setActionError(err instanceof Error ? err.message : "That didn't work.");
     } finally {
       setBusy(false);
     }
@@ -163,28 +140,20 @@ export default function DevicesCard({ gymId, members }: { gymId: number; members
         {devices?.length === 0 && <p className="py-3 text-sm text-stone-500">No devices added yet.</p>}
       </div>
 
-      <div className="mt-4 grid gap-5 border-t border-stone-100 pt-4 lg:grid-cols-2">
-        <div>
-          <p className={microLabel}>Find a member ID</p>
+      <div className="mt-4 border-t border-stone-100 pt-4">
+        <div className="max-w-md">
+          <p className={microLabel}>Find a member · Enroll fingerprint</p>
           <input className={`${input} mt-2 w-full`} placeholder="Search by name" aria-label="Search members" value={search} onChange={(e) => setSearch(e.target.value)} />
           {matches.map((member) => (
-            <p key={member.id} className="mt-2 flex justify-between text-sm text-stone-700">
-              <span>{memberName(member.id)}</span>
-              <span className="mono font-bold">{member.id}</span>
-            </p>
-          ))}
-        </div>
-        <div>
-          <p className={microLabel}>Latest scans</p>
-          {scans.length === 0 && <p className="mt-2 text-sm text-stone-500">Nothing received yet.</p>}
-          {scans.slice(0, 8).map((scan) => (
-            <p key={scan.id} className="mt-2 flex justify-between gap-3 text-sm text-stone-700">
-              <span className={scan.memberId === null || scan.membershipIssue ? "font-bold text-red-600" : ""}>
-                {scan.memberId === null ? `Unknown user ID ${scan.pin}` : memberName(scan.memberId)}
-                {scan.membershipIssue && ` · ${issueLabel(scan)}`}
-              </span>
-              <span className="mono shrink-0 text-[11px] text-stone-400">{formatDateTime(scan.time)}</span>
-            </p>
+            <div key={member.id} className="mt-3">
+              <p className="flex justify-between text-sm text-stone-700">
+                <span>{memberName(member.id)}</span>
+                <span className="mono font-bold">{member.id}</span>
+              </p>
+              {devices && devices.length > 0 && (
+                <EnrollFingerprint gymId={gymId} devices={devices} memberId={member.id} />
+              )}
+            </div>
           ))}
         </div>
       </div>

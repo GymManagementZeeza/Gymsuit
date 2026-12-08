@@ -1,7 +1,7 @@
 "use client";
 
 /* Attendance page: live floor occupancy and entry-control hardware, in the FLEX light design language. */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
@@ -13,31 +13,14 @@ import {
   FlexPill,
   FlexStatCard,
 } from "@/components/dashboard/ui";
-import DevicesCard from "@/components/dashboard/DevicesCard";
+import DevicesCard, { formatDateTime, issueLabel } from "@/components/dashboard/DevicesCard";
+import { isOnline, useDeviceFeed } from "@/hooks/useDeviceFeed";
 import { useSession } from "@/hooks/useSession";
 import { listMembers, type Member } from "@/lib/members";
-import { listActiveCheckIns, forceCheckOut, type CheckIn } from "@/lib/checkins";
-import {
-  Activity,
-  AlertTriangle,
-  ChevronRight,
-  CircleCheck,
-  Clock3,
-  DoorOpen,
-  Fingerprint,
-  LogIn,
-  ScanFace,
-  ShieldCheck,
-  Wifi,
-} from "lucide-react";
+import { listActiveCheckIns, listCheckInsSince, forceCheckOut, type CheckIn } from "@/lib/checkins";
+import { Activity, AlertTriangle, Fingerprint } from "lucide-react";
 
 const microLabel = "text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400";
-
-const recognitionEvents = [
-  { name: "Maya Patel", time: "08:42:19", method: "Face recognized", result: "Access granted", tone: "lime" as const },
-  { name: "Camille Hart", time: "08:17:04", method: "Fingerprint verified", result: "Access granted", tone: "blue" as const },
-  { name: "Elliot Barnes", time: "07:53:42", method: "Face recognized", result: "Access granted", tone: "lime" as const },
-];
 
 function initialsFor(member: Member) {
   return `${member.firstName[0] ?? ""}${member.lastName[0] ?? ""}`.toUpperCase();
@@ -54,80 +37,89 @@ function formatDuration(iso: string) {
   return hours > 0 ? `${hours}h ${String(mins).padStart(2, "0")}m` : `${mins}m`;
 }
 
+/** Trainers may see who is in, but not the devices. */
+function useEntryFeeds() {
+  const session = useSession();
+  const gymId = session?.gymId ?? null;
+  const checkInFeed = useCheckInFeed(gymId);
+  const deviceFeed = useDeviceFeed(session && session.role !== "TRAINER" ? gymId : null);
+  return { gymId, checkInFeed, deviceFeed };
+}
+
 export default function AttendancePage() {
   const pathname = usePathname();
-  const live = pathname === "/dashboard/live-floor";
+  const { gymId, checkInFeed, deviceFeed } = useEntryFeeds();
 
-  if (!live) {
-    return <EntryControl />;
+  if (pathname !== "/dashboard/live-floor") {
+    return <EntryControl gymId={gymId} checkInFeed={checkInFeed} deviceFeed={deviceFeed} />;
   }
 
   return (
     <div className="page-enter space-y-5 pb-4">
       <div>
         <p className={microLabel}>Operations · Live floor</p>
-        <FlexPageHeader
-          title="Know who's in, now."
-          subtitle="A front-desk view of members and staff currently on the floor."
-          actions={
-            <FlexButton>
-              <LogIn className="size-4" /> Front desk check-in
-            </FlexButton>
-          }
-        />
+        <FlexPageHeader title="Know who's in, now." subtitle="A front-desk view of members currently on the floor." />
       </div>
-      {/* Live floor is fed by check-ins from the gym's attendance system. */}
-      <div className="rounded-2xl bg-amber-50 p-4">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
-          <div>
-            <p className="text-sm font-bold text-amber-900">Live floor needs the attendance system</p>
-            <p className="mt-0.5 text-sm font-medium text-amber-800">
-              This view only shows members checked in through your gym&apos;s attendance system. If
-              your gym isn&apos;t integrated yet, the floor will stay empty.
-            </p>
+      {deviceFeed.installed === false && (
+        <div className="rounded-2xl bg-amber-50 p-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="text-sm font-bold text-amber-900">Live floor needs the attendance system</p>
+              <p className="mt-0.5 text-sm font-medium text-amber-800">
+                This view only shows members checked in through your gym&apos;s attendance system. If your gym
+                isn&apos;t integrated yet, the floor will stay empty.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-      <LiveFloor />
+      )}
+      <LiveFloor feed={checkInFeed} />
     </div>
   );
 }
 
-function useCheckInFeed() {
-  const session = useSession();
+function useCheckInFeed(gymId: number | null) {
   const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
+  const [visitsToday, setVisitsToday] = useState<number | null>(null);
   const [members, setMembers] = useState<Map<number, Member>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [checkingOutId, setCheckingOutId] = useState<number | null>(null);
 
-  const load = () => {
-    if (!session?.gymId) return;
-    setLoading(true);
-    Promise.all([listActiveCheckIns(session.gymId), listMembers(session.gymId)])
-      .then(([activeCheckIns, memberList]) => {
-        setCheckIns(activeCheckIns);
+  const load = useCallback(() => {
+    if (gymId === null) return;
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    // The API returns check-ins strictly after the given time.
+    Promise.all([
+      listActiveCheckIns(gymId),
+      listCheckInsSince(gymId, new Date(midnight.getTime() - 1000)),
+      listMembers(gymId),
+    ])
+      .then(([active, today, memberList]) => {
+        setCheckIns(active);
+        setVisitsToday(today.length);
         setMembers(new Map(memberList.map((m) => [m.id, m])));
+        setNow(Date.now());
         setError(null);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load attendance data."))
       .finally(() => setLoading(false));
-  };
-
-  useEffect(load, [session?.gymId]);
+  }, [gymId]);
 
   useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 60000);
+    load();
+    const interval = setInterval(load, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [load]);
 
   const handleCheckOut = async (checkInId: number) => {
-    if (!session?.gymId) return;
+    if (gymId === null) return;
     setCheckingOutId(checkInId);
     try {
-      await forceCheckOut(session.gymId, checkInId);
+      await forceCheckOut(gymId, checkInId);
       setCheckIns((prev) => prev.filter((c) => c.id !== checkInId));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check that member out.");
@@ -136,8 +128,10 @@ function useCheckInFeed() {
     }
   };
 
-  return { gymId: session?.gymId, role: session?.role, checkIns, members, loading, error, now, checkingOutId, handleCheckOut };
+  return { checkIns, visitsToday, members, loading, error, now, checkingOutId, handleCheckOut };
 }
+
+type CheckInFeed = ReturnType<typeof useCheckInFeed>;
 
 function CheckOutButton({ busy, onCheckOut }: { busy: boolean; onCheckOut: () => void }) {
   return (
@@ -151,15 +145,15 @@ function CheckOutButton({ busy, onCheckOut }: { busy: boolean; onCheckOut: () =>
   );
 }
 
-function LiveFloor() {
-  const { checkIns, members, loading, error, now, checkingOutId, handleCheckOut } = useCheckInFeed();
+function LiveFloor({ feed }: { feed: CheckInFeed }) {
+  const { checkIns, members, loading, error, now, checkingOutId, handleCheckOut } = feed;
   const lastUpdateLabel = new Date(now).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
   return (
     <section className="grid gap-4 xl:grid-cols-12">
       <div className="xl:col-span-5">
         <FlexStatCard
-          label="North Loop · Live"
+          label="On the floor · Live"
           value={loading ? "…" : String(checkIns.length)}
           detail={loading ? "Loading…" : `member${checkIns.length === 1 ? "" : "s"} are training right now`}
           icon={<Activity className="size-5" />}
@@ -218,117 +212,67 @@ function LiveFloor() {
   );
 }
 
-function EntryControl() {
-  const { gymId, role, checkIns, members, loading, error, now, checkingOutId, handleCheckOut } = useCheckInFeed();
+function EntryControl({ gymId, checkInFeed, deviceFeed }: {
+  gymId: number | null;
+  checkInFeed: CheckInFeed;
+  deviceFeed: ReturnType<typeof useDeviceFeed>;
+}) {
+  const { checkIns, visitsToday, members, loading, error, now, checkingOutId, handleCheckOut } = checkInFeed;
+  const { devices, scans, alerts, installed } = deviceFeed;
+  const lastUpdate = new Date(now).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const online = devices?.filter(isOnline).length ?? 0;
+  const feesDue = new Set(alerts.map((scan) => scan.memberId)).size;
 
-  const today = useMemo(
-    () => new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date(now)),
-    [now]
-  );
-  const lastUpdate = useMemo(
-    () => new Date(now).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
-    [now]
-  );
+  const nameFor = (id: number) => {
+    const member = members.get(id);
+    return member ? `${member.firstName} ${member.lastName}` : `Member #${id}`;
+  };
 
   return (
     <div className="page-enter space-y-5 pb-4">
-      <div className="rounded-[1.75rem] bg-[#ffe3e3] p-5 text-sm font-semibold leading-relaxed text-[#7f1d1d]">
-        Automatic unlock system is not installed in this gym. Contact CyberFix Solutions for installation — prices
-        are given below.
-      </div>
+      {installed === false && (
+        <div className="rounded-[1.75rem] bg-[#ffe3e3] p-5 text-sm font-semibold leading-relaxed text-[#7f1d1d]">
+          Automatic unlock system is not installed in this gym. Contact CyberFix Solutions for installation — prices
+          are given below.
+        </div>
+      )}
 
       <div>
         <p className={microLabel}>Hardware · Attendance</p>
         <FlexPageHeader
           title="Gym attendance, controlled at the entry."
           subtitle="Monitor member access, live occupancy, and biometric hardware from one front-desk screen."
-          actions={
-            <>
-              <FlexButton variant="ghost" className="hidden sm:inline-flex">
-                View daily report
-              </FlexButton>
-              <FlexButton>
-                <DoorOpen className="size-4" /> Manual check-in
-              </FlexButton>
-            </>
-          }
         />
       </div>
 
-      {gymId && role !== "TRAINER" && <DevicesCard gymId={gymId} members={members} />}
+      <FlexCard>
+        <div className="flex items-start justify-between gap-3">
+          <p className={microLabel}>Live facility status</p>
+          {devices && devices.length > 0 && (
+            <FlexPill tone={online === devices.length ? "lime" : "stone"}>
+              {`${online} of ${devices.length} device${devices.length === 1 ? "" : "s"} online`}
+            </FlexPill>
+          )}
+        </div>
+        <div className="mt-4 grid grid-cols-3 divide-x divide-stone-200">
+          {[
+            { label: "On the floor", value: loading ? "…" : checkIns.length },
+            { label: "Visits today", value: visitsToday ?? "…" },
+            { label: "Fees due today", value: devices ? feesDue : "—" },
+          ].map((stat) => (
+            <div key={stat.label} className="px-3 first:pl-0">
+              <p className="text-4xl font-black tracking-tight text-stone-900">{stat.value}</p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400">{stat.label}</p>
+            </div>
+          ))}
+        </div>
+      </FlexCard>
+
+      {gymId !== null && devices !== null && <DevicesCard gymId={gymId} members={members} feed={deviceFeed} />}
+      {deviceFeed.error && devices === null && <p className="text-sm font-medium text-red-600">{deviceFeed.error}</p>}
 
       <section className="grid gap-4 xl:grid-cols-12">
-        <FlexCard className="xl:col-span-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className={microLabel}>Live facility status</p>
-              <p className="mt-3 text-5xl font-black tracking-tight text-stone-900">{loading ? "…" : checkIns.length}</p>
-              <p className="mt-1 text-sm font-medium text-stone-500">members currently training</p>
-            </div>
-            <FlexPill tone="lime">All systems online</FlexPill>
-          </div>
-
-          <div className="mt-5 grid grid-cols-3 divide-x divide-stone-200 rounded-2xl bg-stone-50 px-4 py-3">
-            <div className="pr-3">
-              <p className="text-lg font-black text-stone-900">{loading ? "…" : checkIns.length}</p>
-              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400">On floor</p>
-            </div>
-            <div className="px-3">
-              <p className="text-lg font-black text-stone-900">03</p>
-              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400">Guests</p>
-            </div>
-            <div className="pl-3">
-              <p className="text-lg font-black text-stone-900">0</p>
-              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-stone-400">Alerts</p>
-            </div>
-          </div>
-        </FlexCard>
-
-        <FlexCard className="xl:col-span-7">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className={microLabel}>Entry lane A</p>
-              <h2 className="mt-1.5 text-lg font-black tracking-tight text-stone-900">Biometric check-in</h2>
-              <p className="mt-1 text-xs font-medium leading-relaxed text-stone-500">
-                Member verification is ready at the main entry lane.
-              </p>
-            </div>
-            <FlexIconBadge tone="lime">
-              <CircleCheck className="size-5" />
-            </FlexIconBadge>
-          </div>
-
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex flex-1 items-center gap-4 rounded-2xl bg-stone-50 p-4">
-              <FlexIconBadge tone="neutral">
-                <ScanFace className="size-5" />
-              </FlexIconBadge>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-stone-900">Ready to scan</p>
-                <p className="mt-1 text-[11px] text-stone-500">Face recognition and fingerprint verification enabled</p>
-              </div>
-            </div>
-            <FlexButton className="justify-center">
-              <DoorOpen className="size-4" /> Open lane
-            </FlexButton>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-stone-100 pt-4 text-[11px] font-bold text-stone-500">
-            <span className="inline-flex items-center gap-2">
-              <Wifi className="size-3.5 text-green-600" /> Network connected
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="size-3.5 text-green-600" /> Access policy synced
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <Clock3 className="size-3.5 text-green-600" /> Updated {lastUpdate}
-            </span>
-          </div>
-        </FlexCard>
-      </section>
-
-      <section className="grid gap-4 xl:grid-cols-12">
-        <FlexCard className="overflow-hidden p-0 xl:col-span-8">
+        <FlexCard className={`overflow-hidden p-0 ${devices ? "xl:col-span-8" : "xl:col-span-12"}`}>
           <div className="flex flex-wrap items-center justify-between gap-3 p-5">
             <div>
               <p className={microLabel}>Live attendance</p>
@@ -343,7 +287,7 @@ function EntryControl() {
 
           {!loading && !error && checkIns.length === 0 && (
             <div className="px-5 pb-5">
-              <FlexEmptyState title="The gym floor is clear." hint="New check-ins will appear here in real time." />
+              <FlexEmptyState title="The gym floor is clear." hint="New check-ins will appear here." />
             </div>
           )}
 
@@ -357,18 +301,16 @@ function EntryControl() {
               ))}
 
             {!loading &&
-              checkIns.slice(0, 5).map((entry, index) => {
+              checkIns.map((entry, index) => {
                 const member = members.get(entry.memberId);
-                const name = member ? `${member.firstName} ${member.lastName}` : `Member #${entry.memberId}`;
-                const initials = member ? initialsFor(member) : "—";
                 return (
                   <div className="flex items-center gap-3 px-5 py-4" key={entry.id}>
                     <span className={`grid size-9 shrink-0 place-items-center rounded-full text-[10px] font-bold text-stone-800 ${index % 2 ? "bg-[#d7e3fc]" : "bg-[#f4ceb9]"}`}>
-                      {initials}
+                      {member ? initialsFor(member) : "—"}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-stone-900">{name}</p>
-                      <p className="mt-1 text-[11px] text-stone-500">Entered at {formatTime(entry.checkInTime)} · Main entry</p>
+                      <p className="truncate text-sm font-bold text-stone-900">{nameFor(entry.memberId)}</p>
+                      <p className="mt-1 text-[11px] text-stone-500">Entered at {formatTime(entry.checkInTime)}</p>
                     </div>
                     <div className="hidden text-right sm:block">
                       <p className="mono text-[11px] font-bold text-stone-700">{formatDuration(entry.checkInTime)}</p>
@@ -381,60 +323,62 @@ function EntryControl() {
           </div>
         </FlexCard>
 
-        <FlexCard className="overflow-hidden p-0 xl:col-span-4">
-          <div className="p-5">
-            <p className={microLabel}>Recognition feed</p>
-            <h2 className="mt-1.5 text-lg font-black tracking-tight text-stone-900">Latest entry activity</h2>
-          </div>
-          <div className="divide-y divide-stone-100 border-t border-stone-100">
-            {recognitionEvents.map((event) => (
-              <div className="flex gap-3 px-5 py-4" key={`${event.name}-${event.time}`}>
-                <FlexIconBadge tone={event.tone === "lime" ? "lime" : "neutral"} className="size-8 rounded-full">
-                  {event.method.startsWith("Face") ? <ScanFace className="size-4" /> : <Fingerprint className="size-4" />}
-                </FlexIconBadge>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="truncate text-sm font-bold text-stone-900">{event.name}</p>
-                    <p className="mono shrink-0 text-[10px] text-stone-400">{event.time}</p>
+        {devices && (
+          <FlexCard className="overflow-hidden p-0 xl:col-span-4">
+            <div className="p-5">
+              <p className={microLabel}>Recognition feed</p>
+              <h2 className="mt-1.5 text-lg font-black tracking-tight text-stone-900">Latest entry activity</h2>
+            </div>
+            <div className="divide-y divide-stone-100 border-t border-stone-100">
+              {scans.length === 0 && <p className="px-5 py-4 text-sm text-stone-500">No scans received yet.</p>}
+              {scans.slice(0, 8).map((scan) => {
+                const problem = scan.memberId === null ? "Not a member" : scan.membershipIssue && issueLabel(scan);
+                return (
+                  <div className="flex gap-3 px-5 py-4" key={scan.id}>
+                    <FlexIconBadge tone={problem ? "neutral" : "lime"} className="size-8 rounded-full">
+                      <Fingerprint className="size-4" />
+                    </FlexIconBadge>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-stone-900">
+                        {scan.memberId === null ? `Unknown user ID ${scan.pin}` : nameFor(scan.memberId)}
+                      </p>
+                      <p className="mono mt-1 text-[10px] text-stone-400">{formatDateTime(scan.time)}</p>
+                      {problem && (
+                        <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-red-600">{problem}</p>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-1 text-[11px] text-stone-500">{event.method}</p>
-                  <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.12em] text-green-700">{event.result}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="border-t border-stone-100 p-4">
-            <FlexButton variant="ghost" className="w-full justify-between">
-              Open complete event log <ChevronRight className="size-4" />
-            </FlexButton>
-          </div>
-        </FlexCard>
+                );
+              })}
+            </div>
+          </FlexCard>
+        )}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <HardwareCard
-          eyebrow="Identity reader"
-          title="Hikvision MinMoe biometric terminal"
-          description="Face recognition plus fingerprint verification keeps member entry touch-light, quick, and auditable."
-          imageSrc="/hikvision-fingerprint-face-terminal.png"
-          imageAlt="Hikvision biometric face and fingerprint recognition terminal"
-          icon={<Fingerprint className="size-4" />}
-          price="INR 17,000"
-          details={["Face + fingerprint enabled", `Last health check: ${lastUpdate}`, "Reader firmware: current"]}
-        />
-        <HardwareCard
-          eyebrow="Physical entry"
-          title="Hikvision tripod entry system"
-          description="A controlled, bidirectional tripod lane pairs with the reader to verify every passage at the gym entrance."
-          imageSrc="/hikvision-tripod-turnstile.png"
-          imageAlt="Hikvision stainless-steel tripod turnstile"
-          icon={<Activity className="size-4" />}
-          price="INR 38,000"
-          details={["Lane A: available", "Direction: entry + exit", "Passage status: normal"]}
-        />
-      </section>
-
-      <p className="mono text-[10px] uppercase tracking-[0.14em] text-stone-400">{today} · Main entry control room</p>
+      {installed === false && (
+        <section className="grid gap-4 lg:grid-cols-2">
+          <HardwareCard
+            eyebrow="Identity reader"
+            title="Hikvision MinMoe biometric terminal"
+            description="Face recognition plus fingerprint verification keeps member entry touch-light, quick, and auditable."
+            imageSrc="/hikvision-fingerprint-face-terminal.png"
+            imageAlt="Hikvision biometric face and fingerprint recognition terminal"
+            icon={<Fingerprint className="size-4" />}
+            price="INR 17,000"
+            details={["Face + fingerprint"]}
+          />
+          <HardwareCard
+            eyebrow="Physical entry"
+            title="Hikvision tripod entry system"
+            description="A controlled, bidirectional tripod lane pairs with the reader to verify every passage at the gym entrance."
+            imageSrc="/hikvision-tripod-turnstile.png"
+            imageAlt="Hikvision stainless-steel tripod turnstile"
+            icon={<Activity className="size-4" />}
+            price="INR 38,000"
+            details={["Entry + exit"]}
+          />
+        </section>
+      )}
     </div>
   );
 }

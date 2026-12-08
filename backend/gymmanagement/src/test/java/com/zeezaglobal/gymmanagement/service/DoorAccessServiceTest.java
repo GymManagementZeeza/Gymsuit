@@ -1,12 +1,15 @@
 package com.zeezaglobal.gymmanagement.service;
 
+import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
 import com.zeezaglobal.gymmanagement.entity.*;
+import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.entity.DeviceUser.State;
 import com.zeezaglobal.gymmanagement.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -46,7 +49,14 @@ class DoorAccessServiceTest {
         device.setBlockingMode("ALL");
         Member member = new Member();
         member.setId(42L);
-        when(members.findAllByGymId(1L)).thenReturn(List.of(member));
+        member.setFirstName("Asha");
+        member.setLastName("K");
+        when(members.findById(42L)).thenReturn(Optional.of(member));
+        when(members.findByIdAndGymId(42L, 1L)).thenReturn(Optional.of(member));
+        when(devices.findByIdAndGymId(9L, 1L)).thenReturn(Optional.of(device));
+        when(subscriptionRepo.findByGymIdAndMemberIdAndStatus(1L, 42L, SubscriptionStatus.ACTIVE))
+                .thenReturn(Optional.empty());
+        when(members.findIdsByGymId(1L)).thenReturn(List.of(member.getId()));
         when(subscriptionRepo.findAllByGymIdAndStatus(1L, SubscriptionStatus.ACTIVE)).thenReturn(subscriptions);
 
         when(userRepo.save(any())).thenAnswer(i -> keep(users, i.getArgument(0)));
@@ -164,6 +174,29 @@ class DoorAccessServiceTest {
         service.reconcile(device);
         assertFalse(fingers.isEmpty());
         assertNotEquals(State.SKIPPED, users.get(0).getState());
+    }
+
+    @Test
+    void enrollmentIsSentOnceAndReportsTheResult() {
+        device.setBlockingMode(null);
+        device.setLastSeenAt(LocalDateTime.now());
+        var started = service.enroll(1L, 9L, new EnrollmentRequest(42L, 6));
+        assertEquals("WAITING", started.state());
+
+        String sent = service.commandsFor(9L);
+        assertTrue(sent.contains("DATA UPDATE USERINFO PIN=42\tName=Asha K"));
+        assertTrue(sent.contains("ENROLL_FP PIN=42\tFID=6"));
+        assertEquals("OK", service.commandsFor(9L), "not prompted twice");
+        assertEquals("ON_DEVICE", service.enrollmentStatus(1L, 9L, started.id()).state());
+
+        service.commandResults(9L, "ID=" + started.id() + "&Return=-4&CMD=ENROLL_FP");
+        assertEquals("FAILED", service.enrollmentStatus(1L, 9L, started.id()).state());
+    }
+
+    @Test
+    void refusesToEnrollSomeoneBlockingWouldRemove() {
+        device.setLastSeenAt(LocalDateTime.now());
+        assertThrows(BadRequestException.class, () -> service.enroll(1L, 9L, new EnrollmentRequest(42L, 6)));
     }
 
     @Test

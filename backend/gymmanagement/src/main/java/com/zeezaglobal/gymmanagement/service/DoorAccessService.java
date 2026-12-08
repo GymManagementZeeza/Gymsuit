@@ -1,12 +1,16 @@
 package com.zeezaglobal.gymmanagement.service;
 
+import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
+import com.zeezaglobal.gymmanagement.dto.EnrollmentResponse;
+import com.zeezaglobal.gymmanagement.entity.Member;
+import com.zeezaglobal.gymmanagement.exception.BadRequestException;
+import com.zeezaglobal.gymmanagement.exception.ResourceNotFoundException;
 import com.zeezaglobal.gymmanagement.entity.AttendanceDevice;
 import com.zeezaglobal.gymmanagement.entity.DeviceCommand;
 import com.zeezaglobal.gymmanagement.entity.DeviceCommand.Type;
 import com.zeezaglobal.gymmanagement.entity.DeviceFingerprint;
 import com.zeezaglobal.gymmanagement.entity.DeviceUser;
 import com.zeezaglobal.gymmanagement.entity.DeviceUser.State;
-import com.zeezaglobal.gymmanagement.entity.Member;
 import com.zeezaglobal.gymmanagement.entity.SubscriptionStatus;
 import com.zeezaglobal.gymmanagement.repository.AttendanceDeviceRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceCommandRepository;
@@ -57,7 +61,7 @@ public class DoorAccessService {
         AttendanceDevice device = deviceRepository.findById(deviceId).orElseThrow();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime last = lastReconciled.get(deviceId);
-        if (last == null || last.isBefore(now.minusSeconds(30))) {
+        if (last == null || last.isBefore(now.minusSeconds(5))) {
             reconcile(device);
             lastReconciled.put(deviceId, now);
         }
@@ -67,6 +71,18 @@ public class DoorAccessService {
         for (DeviceCommand command : commandRepository.findAllByDeviceIdAndDoneAtIsNullOrderByIdAsc(deviceId)) {
             if (count == COMMANDS_PER_POLL) {
                 break;
+            }
+            if (command.getType().isEnrollment()) {
+                LocalDateTime started = command.getSentAt() == null ? command.getCreatedAt() : command.getSentAt();
+                if (started.isBefore(now.minusMinutes(2))) {
+                    command.setDoneAt(now);
+                    command.setReturnCode(-1);
+                    commandRepository.save(command);
+                    continue;
+                }
+                if (command.getSentAt() != null) {
+                    continue;
+                }
             }
             // Resend if the device never reported back.
             if (command.getSentAt() != null && command.getSentAt().isAfter(now.minusMinutes(2))) {
@@ -101,12 +117,19 @@ public class DoorAccessService {
                             command.getDeviceId(), command.getMemberId(), command.getFingerId())
                     .map(finger -> "DATA UPDATE FINGERTMP " + cipher.decrypt(finger.getData()))
                     .orElse(null);
+            // Only the name is sent, so an existing user's role, card and password are not overwritten.
+            case ENROLL_USER -> memberRepository.findById(command.getMemberId())
+                    .map(member -> "DATA UPDATE USERINFO " + pin + "\tName=" + deviceName(member))
+                    .orElse(null);
+            case ENROLL_FINGER -> "ENROLL_FP " + pin + "\tFID=" + command.getFingerId() + "\tRETRY=3\tOVERWRITE=1";
         };
     }
 
     /** The device reporting results, one per line: ID=12&Return=0&CMD=DATA */
     @Transactional
     public void commandResults(Long deviceId, String body) {
+        // Act on the answer at the very next poll.
+        lastReconciled.remove(deviceId);
         body.lines().forEach(line -> {
             Map<String, String> fields = new HashMap<>();
             for (String pair : line.trim().split("&")) {
@@ -182,9 +205,7 @@ public class DoorAccessService {
     /** Compares who should be blocked with who is, and queues whatever closes the gap. */
     void reconcile(AttendanceDevice device) {
         Long gymId = device.getGym().getId();
-        Set<Long> members = memberRepository.findAllByGymId(gymId).stream()
-                .map(Member::getId)
-                .collect(Collectors.toSet());
+        Set<Long> members = new HashSet<>(memberRepository.findIdsByGymId(gymId));
         LocalDate today = LocalDate.now();
         Set<Long> paidUp = subscriptionRepository.findAllByGymIdAndStatus(gymId, SubscriptionStatus.ACTIVE).stream()
                 .filter(s -> s.getCurrentPeriodEnd() == null || !s.getCurrentPeriodEnd().isBefore(today))
@@ -215,7 +236,7 @@ public class DoorAccessService {
             queue(deviceId, memberId, Type.QUERY_FINGERS, null);
             return;
         }
-        List<DeviceCommand> commands = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId);
+        List<DeviceCommand> commands = doorCommands(deviceId, memberId);
         boolean waiting = commands.stream().anyMatch(command -> command.getDoneAt() == null);
 
         switch (row.getState()) {
@@ -287,8 +308,7 @@ public class DoorAccessService {
 
     private void restore(DeviceUser row) {
         // An unacknowledged removal would be resent later and undo the restore.
-        commandRepository.deleteAll(
-                commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(row.getDeviceId(), row.getMemberId()));
+        commandRepository.deleteAll(doorCommands(row.getDeviceId(), row.getMemberId()));
         move(row, State.RESTORING, null);
         queue(row.getDeviceId(), row.getMemberId(), Type.RESTORE_USER, null);
         fingerprintRepository.findAllByDeviceIdAndMemberId(row.getDeviceId(), row.getMemberId())
@@ -303,23 +323,88 @@ public class DoorAccessService {
         userRepository.save(row);
     }
 
-    private void queue(Long deviceId, Long memberId, Type type, Integer fingerId) {
+    private DeviceCommand queue(Long deviceId, Long memberId, Type type, Integer fingerId) {
         DeviceCommand command = new DeviceCommand();
         command.setDeviceId(deviceId);
         command.setMemberId(memberId);
         command.setType(type);
         command.setFingerId(fingerId);
         command.setCreatedAt(LocalDateTime.now());
-        commandRepository.save(command);
+        return commandRepository.save(command);
     }
 
     /** Drops everything held about a member on a device, including their fingerprint copies. */
     private void forget(DeviceUser row) {
-        commandRepository.deleteAll(
-                commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(row.getDeviceId(), row.getMemberId()));
+        commandRepository.deleteAll(doorCommands(row.getDeviceId(), row.getMemberId()));
         fingerprintRepository.deleteAll(
                 fingerprintRepository.findAllByDeviceIdAndMemberId(row.getDeviceId(), row.getMemberId()));
         userRepository.delete(row);
+    }
+
+    private List<DeviceCommand> doorCommands(Long deviceId, Long memberId) {
+        return commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId).stream()
+                .filter(command -> !command.getType().isEnrollment())
+                .toList();
+    }
+
+    private static String deviceName(Member member) {
+        String name = (member.getFirstName() + " " + member.getLastName()).replaceAll("\\p{Cntrl}", " ").strip();
+        // The terminal's name field is short.
+        return name.length() > 24 ? name.substring(0, 24) : name;
+    }
+
+    /** Puts the member on the device and asks it to capture a finger now. */
+    @Transactional
+    public EnrollmentResponse enroll(Long gymId, Long deviceId, EnrollmentRequest request) {
+        AttendanceDevice device = deviceRepository.findByIdAndGymId(deviceId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        Long memberId = request.memberId();
+        memberRepository.findByIdAndGymId(memberId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + memberId));
+        if (device.getLastSeenAt() == null || device.getLastSeenAt().isBefore(LocalDateTime.now().minusMinutes(3))) {
+            throw new BadRequestException("The device is offline");
+        }
+        boolean blocking = "ALL".equals(device.getBlockingMode())
+                || ("TEST".equals(device.getBlockingMode()) && memberId.equals(device.getTestMemberId()));
+        boolean paidUp = subscriptionRepository.findByGymIdAndMemberIdAndStatus(gymId, memberId, SubscriptionStatus.ACTIVE)
+                .map(s -> s.getCurrentPeriodEnd() == null || !s.getCurrentPeriodEnd().isBefore(LocalDate.now()))
+                .orElse(false);
+        if (blocking && !paidUp) {
+            throw new BadRequestException("Door blocking would remove them again. Give them an active plan first");
+        }
+        userRepository.findByDeviceIdAndMemberId(deviceId, memberId).ifPresent(row -> {
+            if (row.getState() == State.BLOCKED || row.getState() == State.RESTORING) {
+                throw new BadRequestException("Their access is still being restored. Try again in a minute");
+            }
+            forget(row);
+        });
+        // A newer request replaces one the device hasn't finished.
+        commandRepository.deleteAll(commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId)
+                .stream().filter(command -> command.getType().isEnrollment()).toList());
+
+        queue(deviceId, memberId, Type.ENROLL_USER, null);
+        return enrollment(queue(deviceId, memberId, Type.ENROLL_FINGER, request.fingerId()));
+    }
+
+    public EnrollmentResponse enrollmentStatus(Long gymId, Long deviceId, Long commandId) {
+        deviceRepository.findByIdAndGymId(deviceId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        return commandRepository.findById(commandId)
+                .filter(c -> c.getDeviceId().equals(deviceId) && c.getType() == Type.ENROLL_FINGER)
+                .map(DoorAccessService::enrollment)
+                .orElseThrow(() -> new ResourceNotFoundException("Enrollment not found: " + commandId));
+    }
+
+    private static EnrollmentResponse enrollment(DeviceCommand command) {
+        String state;
+        if (command.getDoneAt() != null) {
+            state = command.getReturnCode() < 0 ? "FAILED" : "DONE";
+        } else if (command.getCreatedAt().isBefore(LocalDateTime.now().minusMinutes(3))) {
+            state = "FAILED";
+        } else {
+            state = command.getSentAt() == null ? "WAITING" : "ON_DEVICE";
+        }
+        return new EnrollmentResponse(command.getId(), state, command.getReturnCode());
     }
 
     /** A member deleted from the gym loses door access and their stored fingerprints. */

@@ -15,7 +15,14 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class DeviceCommand {
 
-    public enum Type { QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER }
+    public enum Type {
+        QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER, ENROLL_USER, ENROLL_FINGER;
+
+        /** Started by a person standing at the device, so never replayed later. */
+        public boolean isEnrollment() {
+            return this == ENROLL_USER || this == ENROLL_FINGER;
+        }
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
