@@ -2,14 +2,19 @@
 
 /* Biometric terminals that push scans to GymSuit over ADMS: register by serial number, see what arrives. */
 import { useCallback, useEffect, useState } from "react";
+import DoorBlocking from "@/components/dashboard/DoorBlocking";
 import { FlexButton, FlexCard, FlexPill } from "@/components/dashboard/ui";
 import {
   addAttendanceDevice,
+  getDoorStatus,
   listAttendanceDevices,
+  listDeviceAlerts,
   listDeviceScans,
   removeAttendanceDevice,
+  setDoorBlocking,
   type AttendanceDevice,
   type DeviceScan,
+  type DoorStatus,
 } from "@/lib/attendanceDevices";
 import type { Member } from "@/lib/members";
 
@@ -19,6 +24,11 @@ const input = "rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-9
 const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+const issueLabel = (scan: DeviceScan) =>
+  scan.planEndedOn
+    ? `Plan ended ${new Date(`${scan.planEndedOn}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+    : "No active plan";
+
 /** The device polls every few seconds and the server records it once a minute. */
 const isOnline = (device: AttendanceDevice) =>
   device.lastSeenAt !== null && Date.now() - new Date(device.lastSeenAt).getTime() < 3 * 60000;
@@ -26,6 +36,8 @@ const isOnline = (device: AttendanceDevice) =>
 export default function DevicesCard({ gymId, members }: { gymId: number; members: Map<number, Member> }) {
   const [devices, setDevices] = useState<AttendanceDevice[] | null>(null);
   const [scans, setScans] = useState<DeviceScan[]>([]);
+  const [alerts, setAlerts] = useState<DeviceScan[]>([]);
+  const [door, setDoor] = useState<DoorStatus | null>(null);
   const [serialNumber, setSerialNumber] = useState("");
   const [name, setName] = useState("");
   const [search, setSearch] = useState("");
@@ -33,8 +45,10 @@ export default function DevicesCard({ gymId, members }: { gymId: number; members
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    Promise.all([listAttendanceDevices(gymId), listDeviceScans(gymId)])
-      .then(([deviceList, scanList]) => {
+    Promise.all([listAttendanceDevices(gymId), listDeviceScans(gymId), listDeviceAlerts(gymId), getDoorStatus(gymId)])
+      .then(([deviceList, scanList, alertList, doorStatus]) => {
+        setDoor(doorStatus);
+        setAlerts(alertList);
         setDevices(deviceList);
         setScans(scanList);
       })
@@ -65,6 +79,9 @@ export default function DevicesCard({ gymId, members }: { gymId: number; members
     return member ? `${member.firstName} ${member.lastName}` : `Member #${id}`;
   };
 
+  // One row per member, however many times they scanned today.
+  const due = [...new Map(alerts.map((scan) => [scan.memberId, scan])).values()];
+
   const query = search.trim().toLowerCase();
   const matches = query
     ? [...members.values()].filter((m) => `${m.firstName} ${m.lastName}`.toLowerCase().includes(query)).slice(0, 8)
@@ -78,6 +95,20 @@ export default function DevicesCard({ gymId, members }: { gymId: number; members
         On the device, open Cloud Server (ADMS) settings, enter server api.gymsuit.app and port 80, then add its serial
         number here. Enrol each member on the device with their GymSuit member ID as the User ID.
       </p>
+
+      {due.length > 0 && (
+        <div role="alert" className="mt-4 rounded-2xl bg-[#ffe3e3] p-4 text-[#7f1d1d]">
+          <p className="text-sm font-bold">
+            {due.length === 1 ? "1 member" : `${due.length} members`} with fees due came in today
+          </p>
+          {due.map((scan) => (
+            <p key={scan.id} className="mt-2 flex flex-wrap justify-between gap-x-3 text-sm font-medium">
+              <span>{scan.memberId !== null && memberName(scan.memberId)} · {issueLabel(scan)}</span>
+              <span className="mono text-[11px]">{formatDateTime(scan.time)}</span>
+            </p>
+          ))}
+        </div>
+      )}
 
       {error && <p className="mt-3 text-sm font-medium text-red-600">{error}</p>}
 
@@ -120,6 +151,13 @@ export default function DevicesCard({ gymId, members }: { gymId: number; members
             >
               Remove
             </FlexButton>
+            <DoorBlocking
+              device={device}
+              status={door}
+              busy={busy}
+              memberName={memberName}
+              onChange={(mode, testMemberId) => run(() => setDoorBlocking(gymId, device.id, mode, testMemberId))}
+            />
           </div>
         ))}
         {devices?.length === 0 && <p className="py-3 text-sm text-stone-500">No devices added yet.</p>}
@@ -141,8 +179,9 @@ export default function DevicesCard({ gymId, members }: { gymId: number; members
           {scans.length === 0 && <p className="mt-2 text-sm text-stone-500">Nothing received yet.</p>}
           {scans.slice(0, 8).map((scan) => (
             <p key={scan.id} className="mt-2 flex justify-between gap-3 text-sm text-stone-700">
-              <span className={scan.memberId === null ? "text-red-600" : ""}>
+              <span className={scan.memberId === null || scan.membershipIssue ? "font-bold text-red-600" : ""}>
                 {scan.memberId === null ? `Unknown user ID ${scan.pin}` : memberName(scan.memberId)}
+                {scan.membershipIssue && ` · ${issueLabel(scan)}`}
               </span>
               <span className="mono shrink-0 text-[11px] text-stone-400">{formatDateTime(scan.time)}</span>
             </p>

@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /** One scan received from a device. Unique per (device, user, time), so resent logs are applied once. */
@@ -38,4 +39,11 @@ public class DevicePunch {
 
     /** Null when the PIN matched no member of the device's gym. */
     private Long memberId;
+
+    /** Set when the member had no paid-up plan on the day of this scan: EXPIRED or NO_PLAN. */
+    @Column(length = 16)
+    private String membershipIssue;
+
+    /** For EXPIRED, the day the plan ran out. */
+    private LocalDate planEndedOn;
 }

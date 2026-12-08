@@ -2,6 +2,7 @@ package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.entity.AttendanceDevice;
 import com.zeezaglobal.gymmanagement.service.AdmsService;
+import com.zeezaglobal.gymmanagement.service.DoorAccessService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,7 @@ public class AdmsController {
     private static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
     private final AdmsService admsService;
+    private final DoorAccessService doorAccessService;
 
     /** Handshake: tells the device what to upload and how often. */
     @GetMapping({"/cdata", "/cdata.aspx"})
@@ -55,14 +57,14 @@ public class AdmsController {
 
     @PostMapping({"/cdata", "/cdata.aspx"})
     public ResponseEntity<String> upload(HttpServletRequest request) throws IOException {
-        // Read the body before anything asks for a parameter: some firmware labels it as form data.
-        byte[] bytes = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
+        byte[] bytes = body(request);
         if (bytes.length > MAX_BODY_BYTES) {
             return text(HttpStatus.CONTENT_TOO_LARGE, "ERROR");
         }
         return forDevice(request, device -> {
-            // Only attendance is kept; user lists and templates are acknowledged and dropped.
+            // User records and templates are kept only if door blocking asked for them.
             if (!"ATTLOG".equalsIgnoreCase(query(request, "table"))) {
+                doorAccessService.receiveUserData(device.getId(), new String(bytes, StandardCharsets.UTF_8));
                 return "OK";
             }
             int received = admsService.receiveAttendance(device.getSerialNumber(),
@@ -71,15 +73,29 @@ public class AdmsController {
         });
     }
 
-    /** The device asking whether the server has commands for it. We have none. */
-    @GetMapping({"/getrequest", "/getrequest.aspx", "/ping"})
+    /** The device asking whether the server has commands for it. */
+    @GetMapping({"/getrequest", "/getrequest.aspx"})
     public ResponseEntity<String> poll(HttpServletRequest request) {
+        return forDevice(request, device -> doorAccessService.commandsFor(device.getId()));
+    }
+
+    @GetMapping("/ping")
+    public ResponseEntity<String> ping(HttpServletRequest request) {
         return forDevice(request, device -> "OK");
     }
 
     @PostMapping({"/devicecmd", "/devicecmd.aspx"})
-    public ResponseEntity<String> commandResult(HttpServletRequest request) {
-        return forDevice(request, device -> "OK");
+    public ResponseEntity<String> commandResult(HttpServletRequest request) throws IOException {
+        byte[] bytes = body(request);
+        return forDevice(request, device -> {
+            doorAccessService.commandResults(device.getId(), new String(bytes, StandardCharsets.UTF_8));
+            return "OK";
+        });
+    }
+
+    /** Must run before anything asks for a parameter: some firmware labels its body as form data. */
+    private static byte[] body(HttpServletRequest request) throws IOException {
+        return request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
     }
 
     private ResponseEntity<String> forDevice(HttpServletRequest request, Function<AttendanceDevice, String> reply) {

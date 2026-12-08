@@ -52,6 +52,7 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final UserRepository userRepository;
     private final CheckInRepository checkInRepository;
+    private final DoorAccessService doorAccessService;
     private final MemberPaymentRepository memberPaymentRepository;
     private final MemberSubscriptionRepository memberSubscriptionRepository;
     private final SessionEnrollmentRepository sessionEnrollmentRepository;
@@ -245,6 +246,7 @@ public class MemberService {
         transactions.forEach(transaction -> transaction.setMember(null));
         gymTransactionRepository.saveAll(transactions);
 
+        doorAccessService.memberDeleted(gymId, member.getId());
         memberRepository.delete(member);
         eventPublisher.publishActivity(gym.getId(), ActivityType.MEMBER_REMOVED, name + " was removed from the gym");
     }

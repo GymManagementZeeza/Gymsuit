@@ -13,5 +13,11 @@ public interface DevicePunchRepository extends JpaRepository<DevicePunch, Long> 
 
     List<DevicePunch> findTop20ByDeviceIdInOrderByPunchTimeDesc(Collection<Long> deviceIds);
 
+    boolean existsByMemberIdAndMembershipIssueNotNullAndPunchTimeBetween(
+            Long memberId, LocalDateTime from, LocalDateTime to);
+
+    List<DevicePunch> findAllByDeviceIdInAndMembershipIssueNotNullAndPunchTimeAfterOrderByPunchTimeDesc(
+            Collection<Long> deviceIds, LocalDateTime after);
+
     void deleteAllByDeviceId(Long deviceId);
 }

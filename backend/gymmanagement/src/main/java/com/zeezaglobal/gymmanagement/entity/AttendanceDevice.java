@@ -44,4 +44,10 @@ public class AttendanceDevice {
 
     /** The device's own upload cursor, echoed back at handshake so it doesn't resend everything. */
     private String attLogStamp;
+
+    /** OFF, TEST (only testMemberId) or ALL. Null on older rows means OFF. */
+    @Column(length = 8)
+    private String blockingMode;
+
+    private Long testMemberId;
 }

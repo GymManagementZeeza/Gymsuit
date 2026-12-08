@@ -1,0 +1,45 @@
+package com.zeezaglobal.gymmanagement.entity;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+
+/** An instruction waiting for a device to collect it. Fingerprint data is added only when it is sent. */
+@Entity
+@Table(name = "device_commands")
+@Getter
+@Setter
+@NoArgsConstructor
+public class DeviceCommand {
+
+    public enum Type { QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "device_id", nullable = false)
+    private Long deviceId;
+
+    @Column(name = "member_id", nullable = false)
+    private Long memberId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "VARCHAR(16)")
+    private Type type;
+
+    private Integer fingerId;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt;
+
+    private LocalDateTime sentAt;
+
+    private LocalDateTime doneAt;
+
+    /** The device's result; negative means it failed. */
+    private Integer returnCode;
+}

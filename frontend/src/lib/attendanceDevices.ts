@@ -5,6 +5,19 @@ export type AttendanceDevice = {
   serialNumber: string;
   name: string | null;
   lastSeenAt: string | null;
+  blockingMode: "OFF" | "TEST" | "ALL";
+  testMemberId: number | null;
+};
+
+export type DoorStatus = {
+  totalMembers: number;
+  unpaidMembers: number;
+  entries: {
+    deviceId: number;
+    memberId: number;
+    state: "BACKING_UP" | "BLOCKED" | "RESTORING" | "SKIPPED";
+    note: string | null;
+  }[];
 };
 
 export type DeviceScan = {
@@ -12,6 +25,8 @@ export type DeviceScan = {
   pin: string;
   memberId: number | null;
   time: string;
+  membershipIssue: "EXPIRED" | "NO_PLAN" | null;
+  planEndedOn: string | null;
 };
 
 export function listAttendanceDevices(gymId: number) {
@@ -31,4 +46,25 @@ export function removeAttendanceDevice(gymId: number, deviceId: number) {
 
 export function listDeviceScans(gymId: number) {
   return authFetch<DeviceScan[]>(`/api/gyms/${gymId}/attendance-devices/scans`);
+}
+
+/** Today's scans by members without a paid-up plan. */
+export function listDeviceAlerts(gymId: number) {
+  return authFetch<DeviceScan[]>(`/api/gyms/${gymId}/attendance-devices/alerts`);
+}
+
+export function getDoorStatus(gymId: number) {
+  return authFetch<DoorStatus>(`/api/gyms/${gymId}/attendance-devices/door-status`);
+}
+
+export function setDoorBlocking(
+  gymId: number,
+  deviceId: number,
+  mode: AttendanceDevice["blockingMode"],
+  testMemberId: number | null
+) {
+  return authFetch<AttendanceDevice>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/blocking`, {
+    method: "PUT",
+    body: JSON.stringify({ mode, testMemberId }),
+  });
 }

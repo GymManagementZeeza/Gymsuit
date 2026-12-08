@@ -3,15 +3,20 @@ package com.zeezaglobal.gymmanagement.service;
 import com.zeezaglobal.gymmanagement.entity.AttendanceDevice;
 import com.zeezaglobal.gymmanagement.entity.CheckIn;
 import com.zeezaglobal.gymmanagement.entity.DevicePunch;
+import com.zeezaglobal.gymmanagement.entity.Gym;
 import com.zeezaglobal.gymmanagement.entity.Member;
+import com.zeezaglobal.gymmanagement.entity.MemberSubscription;
+import com.zeezaglobal.gymmanagement.entity.SubscriptionStatus;
 import com.zeezaglobal.gymmanagement.repository.AttendanceDeviceRepository;
 import com.zeezaglobal.gymmanagement.repository.CheckInRepository;
 import com.zeezaglobal.gymmanagement.repository.DevicePunchRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberRepository;
+import com.zeezaglobal.gymmanagement.repository.MemberSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -34,6 +39,8 @@ public class AdmsService {
     private final DevicePunchRepository punchRepository;
     private final CheckInRepository checkInRepository;
     private final MemberRepository memberRepository;
+    private final MemberSubscriptionRepository subscriptionRepository;
+    private final ExpiredScanNotifier expiredScanNotifier;
 
     /** Looks up a registered device and records that it is alive. Empty for unknown serial numbers. */
     @Transactional
@@ -89,6 +96,9 @@ public class AdmsService {
             punch.setPin(scan.pin());
             punch.setPunchTime(scan.time());
             punch.setMemberId(member == null ? null : member.getId());
+            if (member != null) {
+                checkMembership(punch, device.getGym(), member);
+            }
             punchRepository.save(punch);
 
             if (member != null) {
@@ -101,6 +111,29 @@ public class AdmsService {
             deviceRepository.save(device);
         }
         return lines.size();
+    }
+
+    /** Flags a scan by a member without a paid-up plan, and alerts staff the first time each day. */
+    private void checkMembership(DevicePunch punch, Gym gym, Member member) {
+        LocalDate day = punch.getPunchTime().toLocalDate();
+        MemberSubscription active = subscriptionRepository
+                .findByGymIdAndMemberIdAndStatus(gym.getId(), member.getId(), SubscriptionStatus.ACTIVE)
+                .orElse(null);
+        LocalDate end = active == null ? null : active.getCurrentPeriodEnd();
+        // The end date itself still counts as paid.
+        if (active != null && (end == null || !end.isBefore(day))) {
+            return;
+        }
+        boolean alreadyFlagged = punchRepository.existsByMemberIdAndMembershipIssueNotNullAndPunchTimeBetween(
+                member.getId(), day.atStartOfDay(), day.plusDays(1).atStartOfDay().minusSeconds(1));
+
+        punch.setMembershipIssue(active == null ? "NO_PLAN" : "EXPIRED");
+        punch.setPlanEndedOn(end);
+
+        // A backlog from an offline device is flagged, but isn't news worth a notification.
+        if (!alreadyFlagged && day.equals(LocalDate.now())) {
+            expiredScanNotifier.notifyStaff(gym, member, end);
+        }
     }
 
     private Optional<Member> findMember(String pin, Long gymId) {
