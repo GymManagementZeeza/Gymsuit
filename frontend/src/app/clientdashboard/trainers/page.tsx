@@ -20,7 +20,7 @@ function initials(firstName: string, lastName: string) {
 }
 
 function formatDateTime(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
+  return new Date(iso).toLocaleString("en-IN", {
     weekday: "short",
     month: "short",
     day: "numeric",

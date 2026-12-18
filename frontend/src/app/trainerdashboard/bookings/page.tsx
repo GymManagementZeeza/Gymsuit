@@ -211,7 +211,7 @@ export default function BookingsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold">{nameFor(member)}</p>
                       <p className="mt-1 text-xs text-[#777770]">
-                        {new Date(request.requestedStartTime).toLocaleString(undefined, {
+                        {new Date(request.requestedStartTime).toLocaleString("en-IN", {
                           weekday: "short",
                           month: "short",
                           day: "numeric",
@@ -269,7 +269,7 @@ export default function BookingsPage() {
                       </div>
                     ) : (
                       <p className="mt-1 text-xs text-[#777770]">
-                        {new Date(s.startTime).toLocaleString(undefined, {
+                        {new Date(s.startTime).toLocaleString("en-IN", {
                           weekday: "short",
                           month: "short",
                           day: "numeric",

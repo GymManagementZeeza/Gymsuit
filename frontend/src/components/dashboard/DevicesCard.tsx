@@ -20,7 +20,7 @@ const microLabel = "text-[11px] font-bold uppercase tracking-[0.12em] text-stone
 const input = "rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 outline-none focus:border-stone-400";
 
 export const formatDateTime = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export const issueLabel = (scan: DeviceScan) =>
   scan.planEndedOn

@@ -179,7 +179,7 @@ function RequestsPanel() {
                       </p>
                       <p className="mt-1 text-xs text-stone-500">
                         with <span className="font-semibold">{trainerName(trainers, request.trainerId)}</span> ·{" "}
-                        {new Date(request.requestedStartTime).toLocaleString(undefined, {
+                        {new Date(request.requestedStartTime).toLocaleString("en-IN", {
                           weekday: "short",
                           month: "short",
                           day: "numeric",
@@ -359,7 +359,7 @@ function SchedulePanel() {
                   </div>
                 ) : (
                   <p className="font-mono text-xs text-stone-500">
-                    {new Date(s.startTime).toLocaleString(undefined, {
+                    {new Date(s.startTime).toLocaleString("en-IN", {
                       weekday: "short",
                       month: "short",
                       day: "numeric",
