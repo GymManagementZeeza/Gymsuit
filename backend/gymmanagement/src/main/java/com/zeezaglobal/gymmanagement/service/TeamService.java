@@ -1,6 +1,7 @@
 package com.zeezaglobal.gymmanagement.service;
 
 import com.zeezaglobal.gymmanagement.dto.InviteManagerRequest;
+import com.zeezaglobal.gymmanagement.dto.StaffKind;
 import com.zeezaglobal.gymmanagement.dto.TeamManagerResponse;
 import com.zeezaglobal.gymmanagement.entity.Gym;
 import com.zeezaglobal.gymmanagement.entity.GymManagerAccess;
@@ -33,6 +34,7 @@ public class TeamService {
     private final UserRepository userRepository;
     private final GymManagerAccessRepository accessRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DoorAccessService doorAccessService;
 
     public List<TeamManagerResponse> listManagers(Long gymId) {
         Gym gym = getGymOrThrow(gymId);
@@ -96,6 +98,9 @@ public class TeamService {
                         && user.getGym() != null
                         && gym.getId().equals(user.getGym().getId()))
                 .ifPresent(userRepository::delete);
+
+        // Door access ends with the person: remove their fingerprint user from every terminal.
+        doorAccessService.staffDeleted(gymId, StaffKind.MANAGER, managerId);
     }
 
     private void applyScopes(Gym gym, Manager manager, Set<ManagerAccessScope> scopes) {

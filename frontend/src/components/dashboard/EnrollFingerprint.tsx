@@ -5,14 +5,22 @@ import { useCallback, useEffect, useState } from "react";
 import { FlexButton } from "@/components/dashboard/ui";
 import {
   checkEnrolledFingers,
+  checkStaffEnrolledFingers,
   deleteFingerprints,
+  deleteStaffFingerprints,
   getEnrolledFingers,
   getEnrollment,
+  getStaffEnrolledFingers,
   startEnrollment,
+  startStaffEnrollment,
   type AttendanceDevice,
   type EnrolledFingers,
   type Enrollment,
+  type StaffKind,
 } from "@/lib/attendanceDevices";
+
+/** Whose fingerprint: a gym member, or staff (owner/manager/trainer) with no door restriction. */
+export type FingerprintPerson = { type: "member"; id: number } | { type: StaffKind; id: number };
 
 const fingers = [
   { id: 6, label: "Right index" },
@@ -55,11 +63,19 @@ function message(enrollment: Enrollment, deleting: boolean) {
   }
 }
 
-export default function EnrollFingerprint({ gymId, devices, memberId }: {
+export default function EnrollFingerprint({ gymId, devices, person }: {
   gymId: number;
   devices: AttendanceDevice[];
-  memberId: number;
+  person: FingerprintPerson;
 }) {
+  const check = (deviceId: number) =>
+    person.type === "member"
+      ? checkEnrolledFingers(gymId, deviceId, person.id)
+      : checkStaffEnrolledFingers(gymId, deviceId, person.type, person.id);
+  const fetchFingers = (deviceId: number) =>
+    person.type === "member"
+      ? getEnrolledFingers(gymId, deviceId, person.id)
+      : getStaffEnrolledFingers(gymId, deviceId, person.type, person.id);
   const [deviceId, setDeviceId] = useState(devices[0].id);
   const [fingerId, setFingerId] = useState(fingers[0].id);
   const [started, setStarted] = useState<{ deviceId: number; deleting: boolean; enrollment: Enrollment } | null>(null);
@@ -70,14 +86,15 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
 
   /** Asks the device which fingers it holds; falls back to the last known list if it can't be reached. */
   const checkFingers = useCallback(() => {
-    checkEnrolledFingers(gymId, deviceId, memberId)
+    check(deviceId)
       .then(setEnrolled)
       .catch(() =>
-        getEnrolledFingers(gymId, deviceId, memberId)
+        fetchFingers(deviceId)
           .then(setEnrolled)
           .catch(() => setEnrolled(null))
       );
-  }, [gymId, deviceId, memberId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gymId, deviceId, person.type, person.id]);
 
   useEffect(() => {
     checkFingers();
@@ -87,12 +104,13 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
   useEffect(() => {
     if (!enrolled?.checking) return;
     const timer = setTimeout(() => {
-      getEnrolledFingers(gymId, deviceId, memberId)
+      fetchFingers(deviceId)
         .then(setEnrolled)
         .catch(() => setEnrolled({ ...enrolled }));
     }, 2000);
     return () => clearTimeout(timer);
-  }, [gymId, deviceId, memberId, enrolled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gymId, deviceId, person.type, person.id, enrolled]);
 
   useEffect(() => {
     if (!started || !running) return;
@@ -120,11 +138,22 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
       .catch((err) => setError(err instanceof Error ? err.message : "Could not reach the device."));
   };
 
-  const start = () => send(false, startEnrollment(gymId, deviceId, memberId, fingerId));
+  const start = () =>
+    send(
+      false,
+      person.type === "member"
+        ? startEnrollment(gymId, deviceId, person.id, fingerId)
+        : startStaffEnrollment(gymId, deviceId, person.type, person.id, fingerId)
+    );
 
   const remove = () => {
-    if (window.confirm("Delete all of this member's fingerprints from the device? They can't open the door by finger until enrolled again.")) {
-      send(true, deleteFingerprints(gymId, deviceId, memberId));
+    if (window.confirm("Delete all of their fingerprints from the device? They can't open the door by finger until enrolled again.")) {
+      send(
+        true,
+        person.type === "member"
+          ? deleteFingerprints(gymId, deviceId, person.id)
+          : deleteStaffFingerprints(gymId, deviceId, person.type, person.id)
+      );
     }
   };
 

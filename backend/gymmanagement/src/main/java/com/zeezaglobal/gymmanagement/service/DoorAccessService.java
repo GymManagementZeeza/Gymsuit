@@ -3,6 +3,9 @@ package com.zeezaglobal.gymmanagement.service;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
 import com.zeezaglobal.gymmanagement.dto.EnrolledFingersResponse;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentResponse;
+import com.zeezaglobal.gymmanagement.dto.StaffEnrollmentRequest;
+import com.zeezaglobal.gymmanagement.dto.StaffKind;
+import com.zeezaglobal.gymmanagement.entity.Gym;
 import com.zeezaglobal.gymmanagement.entity.Member;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.exception.ResourceNotFoundException;
@@ -19,8 +22,11 @@ import com.zeezaglobal.gymmanagement.repository.DeviceCommandRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceFingerprintRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceUserRepository;
 import com.zeezaglobal.gymmanagement.repository.EnrolledFingerRepository;
+import com.zeezaglobal.gymmanagement.repository.GymRepository;
+import com.zeezaglobal.gymmanagement.repository.ManagerRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberSubscriptionRepository;
+import com.zeezaglobal.gymmanagement.repository.TrainerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +55,20 @@ public class DoorAccessService {
 
     private static final int COMMANDS_PER_POLL = 10;
 
+    /**
+     * Staff PINs on the terminal. Members use their member id as PIN, so staff live in ranges no member
+     * id reaches: managers (the owner included) at 800,000,000 + manager id, trainers at
+     * 900,000,000 + trainer id. Commands and enrolled-finger rows store the PIN in their member_id
+     * column. Staff never get a DeviceUser row, so door blocking never touches them; their access ends
+     * only when the person is deleted.
+     */
+    static final long MANAGER_PIN_BASE = 800_000_000L;
+    static final long TRAINER_PIN_BASE = 900_000_000L;
+
+    static long staffPin(StaffKind kind, Long staffId) {
+        return (kind == StaffKind.TRAINER ? TRAINER_PIN_BASE : MANAGER_PIN_BASE) + staffId;
+    }
+
     private final AttendanceDeviceRepository deviceRepository;
     private final DeviceUserRepository userRepository;
     private final DeviceFingerprintRepository fingerprintRepository;
@@ -58,6 +78,9 @@ public class DoorAccessService {
     private final BiometricCipher cipher;
     private final DeviceGreetingService greetingService;
     private final EnrolledFingerRepository enrolledFingerRepository;
+    private final GymRepository gymRepository;
+    private final ManagerRepository managerRepository;
+    private final TrainerRepository trainerRepository;
 
     private final Map<Long, LocalDateTime> lastReconciled = new ConcurrentHashMap<>();
 
@@ -126,14 +149,27 @@ public class DoorAccessService {
                     .map(finger -> "DATA UPDATE FINGERTMP " + cipher.decrypt(finger.getData()))
                     .orElse(null);
             // Only the name is sent, so an existing user's role, card and password are not overwritten.
-            case ENROLL_USER -> memberRepository.findById(command.getMemberId())
-                    .map(member -> "DATA UPDATE USERINFO " + pin + "\tName=" + DeviceUserRecords.fullName(member))
+            case ENROLL_USER -> nameForPin(command.getMemberId())
+                    .map(name -> "DATA UPDATE USERINFO " + pin + "\tName=" + name)
                     .orElse(null);
             case DELETE_FINGERS -> "DATA DELETE FINGERTMP " + pin;
             case GREET_QUERY, GREET_SET -> greetingService.render(command);
             case ENROLL_FINGER -> "ENROLL_FP " + pin + "\tFID=" + command.getFingerId() + "\tRETRY=3\tOVERWRITE=1";
             case RAW -> command.getText() == null || command.getText().isBlank() ? null : command.getText().strip();
         };
+    }
+
+    /** The display name for a terminal PIN: a member id, or a staff PIN in the ranges above. */
+    private java.util.Optional<String> nameForPin(Long pin) {
+        if (pin >= TRAINER_PIN_BASE) {
+            return trainerRepository.findById(pin - TRAINER_PIN_BASE)
+                    .map(trainer -> DeviceUserRecords.fit(trainer.getFirstName() + " " + trainer.getLastName()));
+        }
+        if (pin >= MANAGER_PIN_BASE) {
+            return managerRepository.findById(pin - MANAGER_PIN_BASE)
+                    .map(manager -> DeviceUserRecords.fit(manager.getFirstName() + " " + manager.getLastName()));
+        }
+        return memberRepository.findById(pin).map(DeviceUserRecords::fullName);
     }
 
     /** The device reporting results, one per line: ID=12&Return=0&CMD=DATA */
@@ -264,7 +300,19 @@ public class DoorAccessService {
                 .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
         memberRepository.findByIdAndGymId(memberId, gymId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + memberId));
-        List<DeviceCommand> checks = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId)
+        return fingersFor(deviceId, memberId);
+    }
+
+    /** Which fingers the device last reported for a staff member (owner, manager or trainer). */
+    public EnrolledFingersResponse enrolledStaffFingers(Long gymId, Long deviceId, StaffKind kind, Long staffId) {
+        deviceRepository.findByIdAndGymId(deviceId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        staffOrThrow(gymId, kind, staffId);
+        return fingersFor(deviceId, staffPin(kind, staffId));
+    }
+
+    private EnrolledFingersResponse fingersFor(Long deviceId, Long pin) {
+        List<DeviceCommand> checks = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, pin)
                 .stream()
                 .filter(command -> command.getType() == Type.FINGER_CHECK || command.getType() == Type.QUERY_FINGERS)
                 .toList();
@@ -277,7 +325,7 @@ public class DoorAccessService {
                 .map(DeviceCommand::getDoneAt)
                 .max(Comparator.naturalOrder())
                 .orElse(null);
-        List<Integer> fingerIds = enrolledFingerRepository.findAllByDeviceIdAndMemberId(deviceId, memberId).stream()
+        List<Integer> fingerIds = enrolledFingerRepository.findAllByDeviceIdAndMemberId(deviceId, pin).stream()
                 .map(EnrolledFinger::getFingerId)
                 .sorted()
                 .toList();
@@ -288,14 +336,28 @@ public class DoorAccessService {
     @Transactional
     public EnrolledFingersResponse checkFingers(Long gymId, Long deviceId, Long memberId) {
         onlineDeviceFor(gymId, deviceId, memberId);
+        queueFingerCheck(deviceId, memberId);
+        return fingersFor(deviceId, memberId);
+    }
+
+    /** Asks the device which fingers a staff member has. */
+    @Transactional
+    public EnrolledFingersResponse checkStaffFingers(Long gymId, Long deviceId, StaffKind kind, Long staffId) {
+        onlineDevice(gymId, deviceId);
+        staffOrThrow(gymId, kind, staffId);
+        long pin = staffPin(kind, staffId);
+        queueFingerCheck(deviceId, pin);
+        return fingersFor(deviceId, pin);
+    }
+
+    private void queueFingerCheck(Long deviceId, Long pin) {
         LocalDateTime recent = LocalDateTime.now().minusMinutes(2);
-        boolean pending = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId).stream()
+        boolean pending = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, pin).stream()
                 .anyMatch(command -> command.getType() == Type.FINGER_CHECK && command.getDoneAt() == null
                         && command.getCreatedAt().isAfter(recent));
         if (!pending) {
-            queue(deviceId, memberId, Type.FINGER_CHECK, null);
+            queue(deviceId, pin, Type.FINGER_CHECK, null);
         }
-        return enrolledFingers(gymId, deviceId, memberId);
     }
 
     /** Compares who should be blocked with who is, and queues whatever closes the gap. */
@@ -456,29 +518,77 @@ public class DoorAccessService {
         if (blocking && !paidUp) {
             throw new BadRequestException("Door blocking would remove them again. Give them an active plan first");
         }
-        clearForNewRequest(deviceId, memberId);
+        return enrollPin(deviceId, memberId, request.fingerId());
+    }
 
-        queue(deviceId, memberId, Type.ENROLL_USER, null);
-        return enrollment(queue(deviceId, memberId, Type.ENROLL_FINGER, request.fingerId()));
+    /**
+     * Puts a staff member (owner, manager or trainer) on the device and asks it to capture a finger.
+     * Staff have no plan and no door blocking, so nothing here can remove them again.
+     */
+    @Transactional
+    public EnrollmentResponse enrollStaff(Long gymId, Long deviceId, StaffEnrollmentRequest request) {
+        onlineDevice(gymId, deviceId);
+        staffOrThrow(gymId, request.kind(), request.staffId());
+        return enrollPin(deviceId, staffPin(request.kind(), request.staffId()), request.fingerId());
+    }
+
+    private EnrollmentResponse enrollPin(Long deviceId, Long pin, int fingerId) {
+        clearForNewRequest(deviceId, pin);
+        queue(deviceId, pin, Type.ENROLL_USER, null);
+        return enrollment(queue(deviceId, pin, Type.ENROLL_FINGER, fingerId));
     }
 
     /** Removes every fingerprint the member has on the device. The user, card and password stay. */
     @Transactional
     public EnrollmentResponse deleteFingerprints(Long gymId, Long deviceId, Long memberId) {
         onlineDeviceFor(gymId, deviceId, memberId);
-        clearForNewRequest(deviceId, memberId);
-        return enrollment(queue(deviceId, memberId, Type.DELETE_FINGERS, null));
+        return deleteFingerprintsPin(deviceId, memberId);
+    }
+
+    /** Removes every fingerprint a staff member has on the device. The user, card and password stay. */
+    @Transactional
+    public EnrollmentResponse deleteStaffFingerprints(Long gymId, Long deviceId, StaffKind kind, Long staffId) {
+        onlineDevice(gymId, deviceId);
+        staffOrThrow(gymId, kind, staffId);
+        return deleteFingerprintsPin(deviceId, staffPin(kind, staffId));
+    }
+
+    private EnrollmentResponse deleteFingerprintsPin(Long deviceId, Long pin) {
+        clearForNewRequest(deviceId, pin);
+        return enrollment(queue(deviceId, pin, Type.DELETE_FINGERS, null));
     }
 
     private AttendanceDevice onlineDeviceFor(Long gymId, Long deviceId, Long memberId) {
-        AttendanceDevice device = deviceRepository.findByIdAndGymId(deviceId, gymId)
-                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        AttendanceDevice device = onlineDevice(gymId, deviceId);
         memberRepository.findByIdAndGymId(memberId, gymId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + memberId));
+        return device;
+    }
+
+    private AttendanceDevice onlineDevice(Long gymId, Long deviceId) {
+        AttendanceDevice device = deviceRepository.findByIdAndGymId(deviceId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
         if (device.getLastSeenAt() == null || device.getLastSeenAt().isBefore(LocalDateTime.now().minusMinutes(3))) {
             throw new BadRequestException("The device is offline");
         }
         return device;
+    }
+
+    /** The staff person must belong to this gym: the owner or an assigned manager, or one of its trainers. */
+    private void staffOrThrow(Long gymId, StaffKind kind, Long staffId) {
+        boolean belongs = switch (kind) {
+            case MANAGER -> {
+                Gym gym = gymRepository.findById(gymId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Gym not found: " + gymId));
+                yield (gym.getOwner() != null && staffId.equals(gym.getOwner().getId()))
+                        || gym.getManagers().stream().anyMatch(manager -> staffId.equals(manager.getId()));
+            }
+            case TRAINER -> trainerRepository.findByIdAndGymId(staffId, gymId).isPresent();
+        };
+        if (!belongs) {
+            throw new ResourceNotFoundException(
+                    (kind == StaffKind.TRAINER ? "Trainer" : "Manager") + " not found: " + staffId);
+        }
     }
 
     private void clearForNewRequest(Long deviceId, Long memberId) {
@@ -526,6 +636,35 @@ public class DoorAccessService {
             if ("ALL".equals(device.getBlockingMode())
                     || ("TEST".equals(device.getBlockingMode()) && memberId.equals(device.getTestMemberId()))) {
                 queue(device.getId(), memberId, Type.DELETE_USER, null);
+            }
+        }
+    }
+
+    /**
+     * A staff member removed from the gym loses door access on every device. Unlike members there is
+     * no blocking mode to check: staff access ends only here, when the person is deleted.
+     */
+    @Transactional
+    public void staffDeleted(Long gymId, StaffKind kind, Long staffId) {
+        long pin = staffPin(kind, staffId);
+        for (AttendanceDevice device : deviceRepository.findAllByGymIdOrderByIdAsc(gymId)) {
+            enrolledFingerRepository.deleteAll(enrolledFingerRepository.findAllByDeviceIdAndMemberId(device.getId(), pin));
+            greetingService.forget(device.getId(), pin);
+            // A pending enrollment would write the deleted person back onto the device.
+            commandRepository.deleteAll(commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(device.getId(), pin)
+                    .stream().filter(command -> command.getType().isEnrollment()).toList());
+            queue(device.getId(), pin, Type.DELETE_USER, null);
+        }
+    }
+
+    /** A manager record deleted outright loses door access at every gym they owned or managed. */
+    @Transactional
+    public void managerDeletedEverywhere(Long managerId) {
+        for (Gym gym : gymRepository.findAll()) {
+            boolean theirs = (gym.getOwner() != null && managerId.equals(gym.getOwner().getId()))
+                    || gym.getManagers().stream().anyMatch(manager -> managerId.equals(manager.getId()));
+            if (theirs) {
+                staffDeleted(gym.getId(), StaffKind.MANAGER, managerId);
             }
         }
     }

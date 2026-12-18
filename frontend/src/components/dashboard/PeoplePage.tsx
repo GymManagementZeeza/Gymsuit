@@ -1089,7 +1089,9 @@ function MembersPanel() {
       {fingerprintMember && devices.length > 0 && (
         <FingerprintModal
           gymId={gymId}
-          member={fingerprintMember}
+          person={{ type: "member", id: fingerprintMember.id }}
+          name={`${fingerprintMember.firstName} ${fingerprintMember.lastName}`}
+          idLabel={`Fingerprint · Member ID ${fingerprintMember.id}`}
           devices={devices}
           onClose={() => setFingerprintMember(null)}
         />
@@ -1281,6 +1283,14 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
   const [modalState, setModalState] = useState<"closed" | "create" | TeamManager>("closed");
   const [removingManager, setRemovingManager] = useState<TeamManager | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [devices, setDevices] = useState<AttendanceDevice[]>([]);
+  const [trainers, setTrainers] = useState<Trainer[]>([]);
+  const [fingerprintStaff, setFingerprintStaff] = useState<{
+    type: "MANAGER" | "TRAINER";
+    id: number;
+    name: string;
+    idLabel: string;
+  } | null>(null);
 
   useEffect(() => {
     getCurrentUser()
@@ -1294,6 +1304,13 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
       .then(setManagers)
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load the team roster."))
       .finally(() => setLoading(false));
+    // Fingerprint enrollment shows only for gyms with an attendance device.
+    listAttendanceDevices(gymId)
+      .then(setDevices)
+      .catch(() => setDevices([]));
+    listTrainers(gymId)
+      .then(setTrainers)
+      .catch(() => setTrainers([]));
   }, [gymId]);
 
   const handleSaved = (manager: TeamManager) => {
@@ -1360,6 +1377,20 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
                 <p className="mt-1 text-xs text-stone-500">{currentUser.role === "OWNER" ? "Owner" : currentUser.role}</p>
               </div>
               <FlexPill tone="lime">Full access</FlexPill>
+              {devices.length > 0 && (currentUser.managerId ?? currentUser.trainerId) && (
+                <RowAction
+                  onClick={() =>
+                    setFingerprintStaff({
+                      type: currentUser.managerId ? "MANAGER" : "TRAINER",
+                      id: (currentUser.managerId ?? currentUser.trainerId) as number,
+                      name: currentUser.displayName,
+                      idLabel: `Fingerprint · ${currentUser.role === "OWNER" ? "Owner" : currentUser.role === "TRAINER" ? "Trainer" : "Manager"}`,
+                    })
+                  }
+                >
+                  Fingerprint
+                </RowAction>
+              )}
             </div>
           )}
 
@@ -1392,11 +1423,65 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
                 <p className="mt-1 truncate text-xs text-stone-500">{manager.email}</p>
               </div>
               <FlexPill tone="stone">{scopeSummary(manager.scopes)}</FlexPill>
-              {isOwner && (
-                <div className="flex shrink-0 items-center gap-2">
-                  <RowAction onClick={() => setModalState(manager)}>Edit</RowAction>
-                  <DangerRowAction onClick={() => setRemovingManager(manager)}>Remove</DangerRowAction>
-                </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {devices.length > 0 && (
+                  <RowAction
+                    onClick={() =>
+                      setFingerprintStaff({
+                        type: "MANAGER",
+                        id: manager.id,
+                        name: `${manager.firstName} ${manager.lastName}`,
+                        idLabel: "Fingerprint · Manager",
+                      })
+                    }
+                  >
+                    Fingerprint
+                  </RowAction>
+                )}
+                {isOwner && (
+                  <>
+                    <RowAction onClick={() => setModalState(manager)}>Edit</RowAction>
+                    <DangerRowAction onClick={() => setRemovingManager(manager)}>Remove</DangerRowAction>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+
+          {trainers.length > 0 && (
+            <div className="border-t border-stone-100 px-4 pb-1 pt-4">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">Trainers</p>
+              <p className="mt-1 text-xs text-stone-500">
+                Staff fingerprints open the door with no restriction. Access ends only when the person is deleted.
+              </p>
+            </div>
+          )}
+
+          {trainers.map((trainer) => (
+            <div className="flex flex-wrap items-center gap-3 p-4" key={`trainer-${trainer.id}`}>
+              <div className="grid size-10 shrink-0 place-items-center rounded-full bg-stone-100 text-[10px] font-bold text-stone-700">
+                {initials(trainer.firstName, trainer.lastName)}
+              </div>
+              <div className="min-w-0 flex-1 basis-40">
+                <p className="text-sm font-bold text-stone-900">
+                  {trainer.firstName} {trainer.lastName}
+                </p>
+                <p className="mt-1 truncate text-xs text-stone-500">{trainer.specialization ?? "Trainer"}</p>
+              </div>
+              <FlexPill tone="stone">Trainer</FlexPill>
+              {devices.length > 0 && (
+                <RowAction
+                  onClick={() =>
+                    setFingerprintStaff({
+                      type: "TRAINER",
+                      id: trainer.id,
+                      name: `${trainer.firstName} ${trainer.lastName}`,
+                      idLabel: "Fingerprint · Trainer",
+                    })
+                  }
+                >
+                  Fingerprint
+                </RowAction>
               )}
             </div>
           ))}
@@ -1416,6 +1501,17 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
           and attendance — grant finance or settings access only where you want it.
         </p>
       </FlexCard>
+
+      {fingerprintStaff && gymId && devices.length > 0 && (
+        <FingerprintModal
+          gymId={gymId}
+          person={{ type: fingerprintStaff.type, id: fingerprintStaff.id }}
+          name={fingerprintStaff.name}
+          idLabel={fingerprintStaff.idLabel}
+          devices={devices}
+          onClose={() => setFingerprintStaff(null)}
+        />
+      )}
 
       {modalState !== "closed" && gymId && (
         <TeamManagerModal

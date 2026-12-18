@@ -2,6 +2,7 @@ package com.zeezaglobal.gymmanagement.service;
 
 import com.zeezaglobal.gymmanagement.dto.TrainerRequest;
 import com.zeezaglobal.gymmanagement.dto.TrainerResponse;
+import com.zeezaglobal.gymmanagement.dto.StaffKind;
 import com.zeezaglobal.gymmanagement.entity.Gym;
 import com.zeezaglobal.gymmanagement.entity.Member;
 import com.zeezaglobal.gymmanagement.entity.Role;
@@ -29,6 +30,7 @@ public class TrainerService {
     private final UserRepository userRepository;
     private final GymService gymService;
     private final PasswordEncoder passwordEncoder;
+    private final DoorAccessService doorAccessService;
 
     public List<TrainerResponse> findAllByGym(Long gymId) {
         gymService.getGymOrThrow(gymId);
@@ -112,6 +114,9 @@ public class TrainerService {
         memberRepository.saveAll(assigned);
         userRepository.findByTrainerId(id).ifPresent(userRepository::delete);
         trainerRepository.delete(trainer);
+
+        // Door access ends with the person: remove their fingerprint user from every terminal.
+        doorAccessService.staffDeleted(gymId, StaffKind.TRAINER, id);
     }
 
     private Trainer getTrainerOrThrow(Long gymId, Long id) {

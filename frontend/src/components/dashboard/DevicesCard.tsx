@@ -167,7 +167,7 @@ export default function DevicesCard({ gymId, members, feed }: {
                 <span className="mono font-bold">{member.id}</span>
               </p>
               {devices && devices.length > 0 && (
-                <EnrollFingerprint gymId={gymId} devices={devices} memberId={member.id} />
+                <EnrollFingerprint gymId={gymId} devices={devices} person={{ type: "member", id: member.id }} />
               )}
             </div>
           ))}

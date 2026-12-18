@@ -15,6 +15,7 @@ import java.util.List;
 public class ManagerService {
 
     private final ManagerRepository managerRepository;
+    private final DoorAccessService doorAccessService;
 
     public List<ManagerResponse> findAll() {
         return managerRepository.findAll().stream()
@@ -40,6 +41,8 @@ public class ManagerService {
 
     public void delete(Long id) {
         Manager manager = getManagerOrThrow(id);
+        // Door access ends with the person, at every gym they owned or managed.
+        doorAccessService.managerDeletedEverywhere(id);
         managerRepository.delete(manager);
     }
 

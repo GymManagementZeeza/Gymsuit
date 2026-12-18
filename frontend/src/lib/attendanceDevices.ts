@@ -125,3 +125,40 @@ export function checkEnrolledFingers(gymId: number, deviceId: number, memberId: 
     method: "POST",
   });
 }
+
+/** Staff who can hold a fingerprint on the terminal. The owner is a manager record too. */
+export type StaffKind = "MANAGER" | "TRAINER";
+
+export function startStaffEnrollment(
+  gymId: number,
+  deviceId: number,
+  kind: StaffKind,
+  staffId: number,
+  fingerId: number
+) {
+  return authFetch<Enrollment>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/staff/enrollments`, {
+    method: "POST",
+    body: JSON.stringify({ kind, staffId, fingerId }),
+  });
+}
+
+export function deleteStaffFingerprints(gymId: number, deviceId: number, kind: StaffKind, staffId: number) {
+  return authFetch<Enrollment>(
+    `/api/gyms/${gymId}/attendance-devices/${deviceId}/staff/${kind}/${staffId}/fingerprints`,
+    { method: "DELETE" }
+  );
+}
+
+export function getStaffEnrolledFingers(gymId: number, deviceId: number, kind: StaffKind, staffId: number) {
+  return authFetch<EnrolledFingers>(
+    `/api/gyms/${gymId}/attendance-devices/${deviceId}/staff/${kind}/${staffId}/fingers`
+  );
+}
+
+/** Asks the device which fingers the staff member has; poll getStaffEnrolledFingers until checking is false. */
+export function checkStaffEnrolledFingers(gymId: number, deviceId: number, kind: StaffKind, staffId: number) {
+  return authFetch<EnrolledFingers>(
+    `/api/gyms/${gymId}/attendance-devices/${deviceId}/staff/${kind}/${staffId}/fingers/check`,
+    { method: "POST" }
+  );
+}

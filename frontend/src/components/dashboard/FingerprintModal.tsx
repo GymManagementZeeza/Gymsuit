@@ -2,19 +2,23 @@
 
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import EnrollFingerprint from "@/components/dashboard/EnrollFingerprint";
+import EnrollFingerprint, { type FingerprintPerson } from "@/components/dashboard/EnrollFingerprint";
 import type { AttendanceDevice } from "@/lib/attendanceDevices";
-import type { Member } from "@/lib/members";
 
-/** Enroll or delete a member's fingerprint on the gym's attendance device, straight from the member list. */
+/** Enroll or delete a person's fingerprint on the gym's attendance device: a member, or staff from team access. */
 export default function FingerprintModal({
   gymId,
-  member,
+  person,
+  name,
+  idLabel,
   devices,
   onClose,
 }: {
   gymId: number;
-  member: Member;
+  person: FingerprintPerson;
+  name: string;
+  /** Small line over the name, e.g. "Fingerprint · Member ID 12" or "Fingerprint · Trainer". */
+  idLabel: string;
   /** At least one device. */
   devices: AttendanceDevice[];
   onClose: () => void;
@@ -24,10 +28,8 @@ export default function FingerprintModal({
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto border border-[#d8d8d1] bg-white">
         <div className="flex items-center justify-between border-b border-[#e5e5de] p-5">
           <div>
-            <p className="ledger-label">Fingerprint · Member ID {member.id}</p>
-            <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">
-              {member.firstName} {member.lastName}
-            </h2>
+            <p className="ledger-label">{idLabel}</p>
+            <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">{name}</h2>
           </div>
           <button
             type="button"
@@ -40,9 +42,9 @@ export default function FingerprintModal({
         </div>
         <div className="p-5">
           <p className="text-xs leading-relaxed text-[#76766f]">
-            Pick a finger and press Enroll, then ask {member.firstName} to place it on the device until it confirms.
+            Pick a finger and press Enroll, then ask them to place it on the device until it confirms.
           </p>
-          <EnrollFingerprint gymId={gymId} devices={devices} memberId={member.id} />
+          <EnrollFingerprint gymId={gymId} devices={devices} person={person} />
         </div>
       </div>
     </div>,

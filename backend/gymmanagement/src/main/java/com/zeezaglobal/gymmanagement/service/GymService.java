@@ -3,6 +3,7 @@ package com.zeezaglobal.gymmanagement.service;
 import com.zeezaglobal.gymmanagement.dto.GymRequest;
 import com.zeezaglobal.gymmanagement.dto.GymResponse;
 import com.zeezaglobal.gymmanagement.dto.GymSearchResult;
+import com.zeezaglobal.gymmanagement.dto.StaffKind;
 import com.zeezaglobal.gymmanagement.entity.Gym;
 import com.zeezaglobal.gymmanagement.entity.GymPlan;
 import com.zeezaglobal.gymmanagement.entity.Manager;
@@ -29,6 +30,7 @@ public class GymService {
     private final GymCache gymCache;
     private final ManagerService managerService;
     private final SecurityService securityService;
+    private final DoorAccessService doorAccessService;
 
     public List<GymResponse> findAll() {
         return gymRepository.findAll().stream()
@@ -162,6 +164,8 @@ public class GymService {
         }
         GymResponse response = GymResponse.fromEntity(gymRepository.save(gym));
         gymCache.evict(gymId);
+        // No longer staff here, so their fingerprint stops opening this gym's door.
+        doorAccessService.staffDeleted(gymId, StaffKind.MANAGER, managerId);
         return response;
     }
 

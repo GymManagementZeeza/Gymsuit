@@ -8,6 +8,8 @@ import com.zeezaglobal.gymmanagement.dto.DoorStatusResponse;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
 import com.zeezaglobal.gymmanagement.dto.EnrolledFingersResponse;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentResponse;
+import com.zeezaglobal.gymmanagement.dto.StaffEnrollmentRequest;
+import com.zeezaglobal.gymmanagement.dto.StaffKind;
 import com.zeezaglobal.gymmanagement.service.AttendanceDeviceService;
 import com.zeezaglobal.gymmanagement.service.DoorAccessService;
 import jakarta.validation.Valid;
@@ -101,6 +103,36 @@ public class AttendanceDeviceController {
     public EnrolledFingersResponse checkFingers(@PathVariable Long gymId, @PathVariable Long deviceId,
                                                 @PathVariable Long memberId) {
         return doorAccessService.checkFingers(gymId, deviceId, memberId);
+    }
+
+    /** Staff (owner, managers, trainers) enroll the same way, with no plan or blocking restriction. */
+    @PostMapping("/{deviceId}/staff/enrollments")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrollmentResponse enrollStaff(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                          @Valid @RequestBody StaffEnrollmentRequest request) {
+        return doorAccessService.enrollStaff(gymId, deviceId, request);
+    }
+
+    @DeleteMapping("/{deviceId}/staff/{kind}/{staffId}/fingerprints")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrollmentResponse deleteStaffFingerprints(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                      @PathVariable StaffKind kind, @PathVariable Long staffId) {
+        return doorAccessService.deleteStaffFingerprints(gymId, deviceId, kind, staffId);
+    }
+
+    @GetMapping("/{deviceId}/staff/{kind}/{staffId}/fingers")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrolledFingersResponse enrolledStaffFingers(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                        @PathVariable StaffKind kind, @PathVariable Long staffId) {
+        return doorAccessService.enrolledStaffFingers(gymId, deviceId, kind, staffId);
+    }
+
+    /** Asks the device again; poll the GET until checking is false. */
+    @PostMapping("/{deviceId}/staff/{kind}/{staffId}/fingers/check")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrolledFingersResponse checkStaffFingers(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                     @PathVariable StaffKind kind, @PathVariable Long staffId) {
+        return doorAccessService.checkStaffFingers(gymId, deviceId, kind, staffId);
     }
 
     @GetMapping("/{deviceId}/enrollments/{enrollmentId}")

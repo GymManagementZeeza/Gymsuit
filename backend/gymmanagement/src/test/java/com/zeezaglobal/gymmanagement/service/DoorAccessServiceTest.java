@@ -95,7 +95,10 @@ class DoorAccessServiceTest {
 
         when(devices.findById(9L)).thenReturn(Optional.of(device));
         service = new DoorAccessService(devices, userRepo, fingerRepo, commandRepo, members, subscriptionRepo,
-                new BiometricCipher("", "test-secret"), mock(DeviceGreetingService.class), enrolledRepo);
+                new BiometricCipher("", "test-secret"), mock(DeviceGreetingService.class), enrolledRepo,
+                mock(com.zeezaglobal.gymmanagement.repository.GymRepository.class),
+                mock(com.zeezaglobal.gymmanagement.repository.ManagerRepository.class),
+                mock(com.zeezaglobal.gymmanagement.repository.TrainerRepository.class));
     }
 
     private static <T> T keep(List<T> list, T item) {
