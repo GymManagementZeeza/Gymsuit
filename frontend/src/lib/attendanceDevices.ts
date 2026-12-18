@@ -105,3 +105,23 @@ export function deleteFingerprints(gymId: number, deviceId: number, memberId: nu
     method: "DELETE",
   });
 }
+
+export type EnrolledFingers = {
+  /** ZKTeco finger numbers, 0-9. */
+  fingerIds: number[];
+  /** A fresh check is waiting for the device. */
+  checking: boolean;
+  /** When the device last answered a check; null if never. */
+  checkedAt: string | null;
+};
+
+export function getEnrolledFingers(gymId: number, deviceId: number, memberId: number) {
+  return authFetch<EnrolledFingers>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/members/${memberId}/fingers`);
+}
+
+/** Asks the device which fingers the member has; poll getEnrolledFingers until checking is false. */
+export function checkEnrolledFingers(gymId: number, deviceId: number, memberId: number) {
+  return authFetch<EnrolledFingers>(`/api/gyms/${gymId}/attendance-devices/${deviceId}/members/${memberId}/fingers/check`, {
+    method: "POST",
+  });
+}

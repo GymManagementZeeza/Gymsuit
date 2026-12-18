@@ -6,6 +6,7 @@ import com.zeezaglobal.gymmanagement.dto.DeviceScanResponse;
 import com.zeezaglobal.gymmanagement.dto.DoorBlockingRequest;
 import com.zeezaglobal.gymmanagement.dto.DoorStatusResponse;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
+import com.zeezaglobal.gymmanagement.dto.EnrolledFingersResponse;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentResponse;
 import com.zeezaglobal.gymmanagement.service.AttendanceDeviceService;
 import com.zeezaglobal.gymmanagement.service.DoorAccessService;
@@ -85,6 +86,21 @@ public class AttendanceDeviceController {
     public EnrollmentResponse deleteFingerprints(@PathVariable Long gymId, @PathVariable Long deviceId,
                                                  @PathVariable Long memberId) {
         return doorAccessService.deleteFingerprints(gymId, deviceId, memberId);
+    }
+
+    @GetMapping("/{deviceId}/members/{memberId}/fingers")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrolledFingersResponse enrolledFingers(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                   @PathVariable Long memberId) {
+        return doorAccessService.enrolledFingers(gymId, deviceId, memberId);
+    }
+
+    /** Asks the device again; poll the GET until checking is false. */
+    @PostMapping("/{deviceId}/members/{memberId}/fingers/check")
+    @PreAuthorize("@security.canManageGymCheckIns(#gymId)")
+    public EnrolledFingersResponse checkFingers(@PathVariable Long gymId, @PathVariable Long deviceId,
+                                                @PathVariable Long memberId) {
+        return doorAccessService.checkFingers(gymId, deviceId, memberId);
     }
 
     @GetMapping("/{deviceId}/enrollments/{enrollmentId}")

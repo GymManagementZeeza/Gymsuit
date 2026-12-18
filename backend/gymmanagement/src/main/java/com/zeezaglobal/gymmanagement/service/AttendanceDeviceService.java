@@ -11,6 +11,7 @@ import com.zeezaglobal.gymmanagement.entity.SubscriptionStatus;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.repository.DeviceUserRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceFingerprintRepository;
+import com.zeezaglobal.gymmanagement.repository.EnrolledFingerRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceCommandRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceGreetingRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberRepository;
@@ -36,6 +37,7 @@ public class AttendanceDeviceService {
     private final GymService gymService;
     private final DeviceUserRepository deviceUserRepository;
     private final DeviceFingerprintRepository fingerprintRepository;
+    private final EnrolledFingerRepository enrolledFingerRepository;
     private final DeviceCommandRepository commandRepository;
     private final DeviceGreetingRepository greetingRepository;
     private final MemberRepository memberRepository;
@@ -84,6 +86,7 @@ public class AttendanceDeviceService {
         commandRepository.deleteAllByDeviceId(device.getId());
         greetingRepository.deleteAll(greetingRepository.findAllByDeviceId(device.getId()));
         fingerprintRepository.deleteAllByDeviceId(device.getId());
+        enrolledFingerRepository.deleteAllByDeviceId(device.getId());
         deviceUserRepository.deleteAll(deviceUserRepository.findAllByDeviceId(device.getId()));
         punchRepository.deleteAllByDeviceId(device.getId());
         deviceRepository.delete(device);

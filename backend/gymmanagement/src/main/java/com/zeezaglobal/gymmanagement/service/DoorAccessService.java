@@ -1,6 +1,7 @@
 package com.zeezaglobal.gymmanagement.service;
 
 import com.zeezaglobal.gymmanagement.dto.EnrollmentRequest;
+import com.zeezaglobal.gymmanagement.dto.EnrolledFingersResponse;
 import com.zeezaglobal.gymmanagement.dto.EnrollmentResponse;
 import com.zeezaglobal.gymmanagement.entity.Member;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
@@ -11,11 +12,13 @@ import com.zeezaglobal.gymmanagement.entity.DeviceCommand.Type;
 import com.zeezaglobal.gymmanagement.entity.DeviceFingerprint;
 import com.zeezaglobal.gymmanagement.entity.DeviceUser;
 import com.zeezaglobal.gymmanagement.entity.DeviceUser.State;
+import com.zeezaglobal.gymmanagement.entity.EnrolledFinger;
 import com.zeezaglobal.gymmanagement.entity.SubscriptionStatus;
 import com.zeezaglobal.gymmanagement.repository.AttendanceDeviceRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceCommandRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceFingerprintRepository;
 import com.zeezaglobal.gymmanagement.repository.DeviceUserRepository;
+import com.zeezaglobal.gymmanagement.repository.EnrolledFingerRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberRepository;
 import com.zeezaglobal.gymmanagement.repository.MemberSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +57,7 @@ public class DoorAccessService {
     private final MemberSubscriptionRepository subscriptionRepository;
     private final BiometricCipher cipher;
     private final DeviceGreetingService greetingService;
+    private final EnrolledFingerRepository enrolledFingerRepository;
 
     private final Map<Long, LocalDateTime> lastReconciled = new ConcurrentHashMap<>();
 
@@ -74,7 +79,7 @@ public class DoorAccessService {
             if (count == COMMANDS_PER_POLL) {
                 break;
             }
-            if (command.getType().isEnrollment()) {
+            if (command.getType().isEnrollment() || command.getType() == Type.FINGER_CHECK) {
                 LocalDateTime started = command.getSentAt() == null ? command.getCreatedAt() : command.getSentAt();
                 if (started.isBefore(now.minusMinutes(2))) {
                     command.setDoneAt(now);
@@ -108,7 +113,7 @@ public class DoorAccessService {
         String pin = "PIN=" + command.getMemberId();
         return switch (command.getType()) {
             case QUERY_USER -> "DATA QUERY USERINFO " + pin;
-            case QUERY_FINGERS -> "DATA QUERY FINGERTMP " + pin;
+            case QUERY_FINGERS, FINGER_CHECK -> "DATA QUERY FINGERTMP " + pin;
             case DELETE_USER -> "DATA DELETE USERINFO " + pin;
             case RESTORE_USER -> userRepository
                     .findByDeviceIdAndMemberId(command.getDeviceId(), command.getMemberId())
@@ -151,6 +156,7 @@ public class DoorAccessService {
                             command.setDoneAt(LocalDateTime.now());
                             command.setReturnCode(result);
                             commandRepository.save(command);
+                            fingersAnswered(command, result);
                         });
             } catch (NumberFormatException ignored) {
                 // Not a result line.
@@ -174,6 +180,8 @@ public class DoorAccessService {
             }
             if (isUser) {
                 greetingService.userReceived(deviceId, Long.parseLong(pin), record);
+            } else if (fields.getOrDefault("FID", "").matches("\\d")) {
+                fingerSeen(deviceId, Long.parseLong(pin), Integer.parseInt(fields.get("FID")));
             }
             DeviceUser user = userRepository.findByDeviceIdAndMemberId(deviceId, Long.parseLong(pin)).orElse(null);
             if (user == null || user.getState() != State.BACKING_UP) {
@@ -214,6 +222,75 @@ public class DoorAccessService {
             }
         }
         return fields;
+    }
+
+    private void fingerSeen(Long deviceId, Long memberId, int fingerId) {
+        EnrolledFinger finger = enrolledFingerRepository
+                .findByDeviceIdAndMemberIdAndFingerId(deviceId, memberId, fingerId)
+                .orElseGet(EnrolledFinger::new);
+        finger.setDeviceId(deviceId);
+        finger.setMemberId(memberId);
+        finger.setFingerId(fingerId);
+        finger.setSeenAt(LocalDateTime.now());
+        enrolledFingerRepository.save(finger);
+    }
+
+    /** Keeps the list of enrolled fingers in step with what the device has just confirmed. */
+    private void fingersAnswered(DeviceCommand command, int result) {
+        if (result < 0) {
+            return;
+        }
+        List<EnrolledFinger> fingers =
+                enrolledFingerRepository.findAllByDeviceIdAndMemberId(command.getDeviceId(), command.getMemberId());
+        if (command.getType() == Type.DELETE_FINGERS) {
+            enrolledFingerRepository.deleteAll(fingers);
+        } else if (command.getType() == Type.FINGER_CHECK || command.getType() == Type.QUERY_FINGERS) {
+            // The device sends the fingers before it reports the query done: anything older is gone.
+            LocalDateTime asked = command.getSentAt() == null ? command.getCreatedAt() : command.getSentAt();
+            enrolledFingerRepository.deleteAll(fingers.stream()
+                    .filter(finger -> finger.getSeenAt().isBefore(asked))
+                    .toList());
+        }
+    }
+
+    /** Which fingers the device last reported for the member. */
+    public EnrolledFingersResponse enrolledFingers(Long gymId, Long deviceId, Long memberId) {
+        deviceRepository.findByIdAndGymId(deviceId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Device not found: " + deviceId));
+        memberRepository.findByIdAndGymId(memberId, gymId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + memberId));
+        List<DeviceCommand> checks = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId)
+                .stream()
+                .filter(command -> command.getType() == Type.FINGER_CHECK || command.getType() == Type.QUERY_FINGERS)
+                .toList();
+        LocalDateTime recent = LocalDateTime.now().minusMinutes(2);
+        boolean checking = checks.stream()
+                .anyMatch(command -> command.getDoneAt() == null && command.getCreatedAt().isAfter(recent));
+        LocalDateTime checkedAt = checks.stream()
+                .filter(command -> command.getDoneAt() != null && command.getReturnCode() != null
+                        && command.getReturnCode() >= 0)
+                .map(DeviceCommand::getDoneAt)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        List<Integer> fingerIds = enrolledFingerRepository.findAllByDeviceIdAndMemberId(deviceId, memberId).stream()
+                .map(EnrolledFinger::getFingerId)
+                .sorted()
+                .toList();
+        return new EnrolledFingersResponse(fingerIds, checking, checkedAt);
+    }
+
+    /** Asks the device which fingers the member has. The answer arrives on its next polls. */
+    @Transactional
+    public EnrolledFingersResponse checkFingers(Long gymId, Long deviceId, Long memberId) {
+        onlineDeviceFor(gymId, deviceId, memberId);
+        LocalDateTime recent = LocalDateTime.now().minusMinutes(2);
+        boolean pending = commandRepository.findAllByDeviceIdAndMemberIdOrderByIdAsc(deviceId, memberId).stream()
+                .anyMatch(command -> command.getType() == Type.FINGER_CHECK && command.getDoneAt() == null
+                        && command.getCreatedAt().isAfter(recent));
+        if (!pending) {
+            queue(deviceId, memberId, Type.FINGER_CHECK, null);
+        }
+        return enrolledFingers(gymId, deviceId, memberId);
     }
 
     /** Compares who should be blocked with who is, and queues whatever closes the gap. */
@@ -438,6 +515,7 @@ public class DoorAccessService {
     public void memberDeleted(Long gymId, Long memberId) {
         for (AttendanceDevice device : deviceRepository.findAllByGymIdOrderByIdAsc(gymId)) {
             userRepository.findByDeviceIdAndMemberId(device.getId(), memberId).ifPresent(this::forget);
+            enrolledFingerRepository.deleteAll(enrolledFingerRepository.findAllByDeviceIdAndMemberId(device.getId(), memberId));
             // A pending rename would write the deleted member back onto the device.
             greetingService.forget(device.getId(), memberId);
             if ("ALL".equals(device.getBlockingMode())

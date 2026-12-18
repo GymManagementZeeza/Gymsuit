@@ -17,7 +17,9 @@ public class DeviceCommand {
 
     public enum Type {
         QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER, ENROLL_USER, ENROLL_FINGER,
-        GREET_QUERY, GREET_SET, DELETE_FINGERS;
+        GREET_QUERY, GREET_SET, DELETE_FINGERS,
+        /** Asks which fingers a member has, to show staff. Only finger numbers are kept from the answer. */
+        FINGER_CHECK;
 
         /** Started by a person standing at the device, so never replayed later. */
         public boolean isEnrollment() {
@@ -30,7 +32,7 @@ public class DeviceCommand {
         }
 
         public boolean isDoor() {
-            return !isEnrollment() && !isGreeting();
+            return !isEnrollment() && !isGreeting() && this != FINGER_CHECK;
         }
     }
 

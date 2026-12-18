@@ -1,13 +1,16 @@
 "use client";
 
 /* Starts a fingerprint capture or removal on a terminal from the web, then follows what the device reports. */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlexButton } from "@/components/dashboard/ui";
 import {
+  checkEnrolledFingers,
   deleteFingerprints,
+  getEnrolledFingers,
   getEnrollment,
   startEnrollment,
   type AttendanceDevice,
+  type EnrolledFingers,
   type Enrollment,
 } from "@/lib/attendanceDevices";
 
@@ -17,6 +20,20 @@ const fingers = [
   { id: 3, label: "Left index" },
   { id: 4, label: "Left thumb" },
 ];
+
+/** ZKTeco finger numbers. */
+const fingerNames: Record<number, string> = {
+  0: "Left little",
+  1: "Left ring",
+  2: "Left middle",
+  3: "Left index",
+  4: "Left thumb",
+  5: "Right thumb",
+  6: "Right index",
+  7: "Right middle",
+  8: "Right ring",
+  9: "Right little",
+};
 
 function message(enrollment: Enrollment, deleting: boolean) {
   if (deleting) {
@@ -47,8 +64,35 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
   const [fingerId, setFingerId] = useState(fingers[0].id);
   const [started, setStarted] = useState<{ deviceId: number; deleting: boolean; enrollment: Enrollment } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [enrolled, setEnrolled] = useState<EnrolledFingers | null>(null);
   const select = "rounded-xl border border-stone-200 bg-white px-2 py-1.5 text-[11px] text-stone-900";
   const running = started?.enrollment.state === "WAITING" || started?.enrollment.state === "ON_DEVICE";
+
+  /** Asks the device which fingers it holds; falls back to the last known list if it can't be reached. */
+  const checkFingers = useCallback(() => {
+    checkEnrolledFingers(gymId, deviceId, memberId)
+      .then(setEnrolled)
+      .catch(() =>
+        getEnrolledFingers(gymId, deviceId, memberId)
+          .then(setEnrolled)
+          .catch(() => setEnrolled(null))
+      );
+  }, [gymId, deviceId, memberId]);
+
+  useEffect(() => {
+    checkFingers();
+  }, [checkFingers]);
+
+  // Follow the check until the device answers.
+  useEffect(() => {
+    if (!enrolled?.checking) return;
+    const timer = setTimeout(() => {
+      getEnrolledFingers(gymId, deviceId, memberId)
+        .then(setEnrolled)
+        .catch(() => setEnrolled({ ...enrolled }));
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [gymId, deviceId, memberId, enrolled]);
 
   useEffect(() => {
     if (!started || !running) return;
@@ -60,6 +104,14 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
     }, 2000);
     return () => clearTimeout(timer);
   }, [gymId, started, running]);
+
+  // Once the device finishes an enroll or delete, look again at what it holds.
+  const finishedId = started?.enrollment.state === "DONE" ? started.enrollment.id : null;
+  useEffect(() => {
+    if (finishedId === null) return;
+    const timer = setTimeout(checkFingers, 3000);
+    return () => clearTimeout(timer);
+  }, [finishedId, checkFingers]);
 
   const send = (deleting: boolean, request: Promise<Enrollment>) => {
     setError(null);
@@ -76,8 +128,35 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
     }
   };
 
+  const enrolledIds = new Set(enrolled?.fingerIds ?? []);
+
   return (
     <div className="mt-1.5">
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]" aria-live="polite">
+        <span className="font-bold text-stone-500">Enrolled:</span>
+        {enrolled === null ? (
+          <span className="text-stone-400">Loading…</span>
+        ) : enrolled.fingerIds.length > 0 ? (
+          enrolled.fingerIds.map((id) => (
+            <span key={id} className="rounded-full bg-[#e4f7c4] px-2 py-0.5 font-bold text-[#365314]">
+              ✓ {fingerNames[id] ?? `Finger ${id}`}
+            </span>
+          ))
+        ) : enrolled.checking ? null : enrolled.checkedAt ? (
+          <span className="text-stone-500">No fingerprints on the device yet</span>
+        ) : (
+          <span className="text-stone-400">Not checked yet</span>
+        )}
+        {enrolled?.checking ? (
+          <span className="text-stone-400">Checking the device…</span>
+        ) : (
+          enrolled !== null && (
+            <button type="button" onClick={checkFingers} className="font-bold text-stone-500 underline underline-offset-2 hover:text-stone-900">
+              Refresh
+            </button>
+          )
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {devices.length > 1 && (
           <select className={select} aria-label="Device" value={deviceId} onChange={(e) => setDeviceId(Number(e.target.value))}>
@@ -88,11 +167,11 @@ export default function EnrollFingerprint({ gymId, devices, memberId }: {
         )}
         <select className={select} aria-label="Finger" value={fingerId} onChange={(e) => setFingerId(Number(e.target.value))}>
           {fingers.map((f) => (
-            <option key={f.id} value={f.id}>{f.label}</option>
+            <option key={f.id} value={f.id}>{f.label}{enrolledIds.has(f.id) ? " (enrolled)" : ""}</option>
           ))}
         </select>
         <FlexButton variant="ghost" className="px-3 py-1.5 text-[11px]" onClick={running ? undefined : start}>
-          {running && !started?.deleting ? "Enrolling…" : "Enroll fingerprint"}
+          {running && !started?.deleting ? "Enrolling…" : enrolledIds.has(fingerId) ? "Re-enroll fingerprint" : "Enroll fingerprint"}
         </FlexButton>
         <FlexButton variant="ghost" className="px-3 py-1.5 text-[11px] text-red-600" onClick={running ? undefined : remove}>
           {running && started?.deleting ? "Deleting…" : "Delete fingerprints"}
