@@ -81,7 +81,10 @@ export default function PlansPage() {
             )}
           </div>
           <p className="mt-5 text-4xl font-black tracking-tight text-stone-900">
-            ₹3,000<span className="ml-1 text-base font-bold text-stone-500">/ month</span>
+            ₹1,000<span className="ml-1 text-base font-bold text-stone-500">/ month</span>
+          </p>
+          <p className="mt-1 text-sm font-bold text-stone-500">
+            or ₹9,000 / year if paid yearly
           </p>
           <ul className="mt-5 space-y-2.5">
             {PREMIUM_FEATURES.map((feature) => (
@@ -99,8 +102,8 @@ export default function PlansPage() {
               {showUpgradeHelp && (
                 <div className="mt-4 rounded-2xl bg-stone-100 p-4">
                   <p className="text-sm leading-relaxed text-stone-700">
-                    Premium is ₹3,000/month. To upgrade, write to GymSuit and we&apos;ll enable
-                    Premium for your gym once payment is confirmed.
+                    Premium is ₹1,000/month, or ₹9,000 if paid yearly. To upgrade, write to
+                    GymSuit and we&apos;ll enable Premium for your gym once payment is confirmed.
                   </p>
                   <a
                     href="mailto:support@zeezaglobal.ca?subject=GymSuit%20Premium%20upgrade"
@@ -116,8 +119,8 @@ export default function PlansPage() {
       </div>
 
       <p className="text-xs font-medium text-stone-500">
-        Prices in INR, billed monthly. Upgrades are enabled by GymSuit after payment — there is
-        no payment flow in the app yet.
+        Prices in INR. Premium is billed monthly, or yearly at ₹9,000. Upgrades are enabled by
+        GymSuit after payment — there is no payment flow in the app yet.
       </p>
     </div>
   );
