@@ -40,7 +40,7 @@ export default function PlansPage() {
   return (
     <div className="page-enter mx-auto w-full max-w-5xl space-y-4 pb-4">
       <FlexPageHeader
-        title="Plans"
+        title="My subscription plan"
         subtitle="One plan for your gym — upgrade when you're ready."
       />
 
