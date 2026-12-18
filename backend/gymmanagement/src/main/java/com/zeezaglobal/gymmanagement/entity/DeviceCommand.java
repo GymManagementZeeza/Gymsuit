@@ -19,7 +19,9 @@ public class DeviceCommand {
         QUERY_USER, QUERY_FINGERS, DELETE_USER, RESTORE_USER, RESTORE_FINGER, ENROLL_USER, ENROLL_FINGER,
         GREET_QUERY, GREET_SET, DELETE_FINGERS,
         /** Asks which fingers a member has, to show staff. Only finger numbers are kept from the answer. */
-        FINGER_CHECK;
+        FINGER_CHECK,
+        /** A command written by hand into the database for trying out device features; sent as [text]. */
+        RAW;
 
         /** Started by a person standing at the device, so never replayed later. */
         public boolean isEnrollment() {
@@ -32,7 +34,7 @@ public class DeviceCommand {
         }
 
         public boolean isDoor() {
-            return !isEnrollment() && !isGreeting() && this != FINGER_CHECK;
+            return !isEnrollment() && !isGreeting() && this != FINGER_CHECK && this != RAW;
         }
     }
 
@@ -61,4 +63,12 @@ public class DeviceCommand {
 
     /** The device's result; negative means it failed. */
     private Integer returnCode;
+
+    /** For RAW: the command line sent to the device. */
+    @Column(columnDefinition = "TEXT")
+    private String text;
+
+    /** For RAW: everything the device posted back with its result. */
+    @Column(columnDefinition = "TEXT")
+    private String resultText;
 }

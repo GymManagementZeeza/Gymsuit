@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -77,6 +78,18 @@ public class AdmsController {
     @GetMapping({"/getrequest", "/getrequest.aspx"})
     public ResponseEntity<String> poll(HttpServletRequest request) {
         return forDevice(request, device -> doorAccessService.commandsFor(device.getId()));
+    }
+
+    /** Files a device may download with PutFile, such as a wallpaper. Only the fixed names in device-files/. */
+    @GetMapping("/file/{name:[a-z0-9-]+\\.jpg}")
+    public ResponseEntity<byte[]> file(@PathVariable String name) throws IOException {
+        var resource = new org.springframework.core.io.ClassPathResource("device-files/" + name);
+        if (!resource.exists()) {
+            return ResponseEntity.notFound().build();
+        }
+        try (var in = resource.getInputStream()) {
+            return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).body(in.readAllBytes());
+        }
     }
 
     @GetMapping("/ping")

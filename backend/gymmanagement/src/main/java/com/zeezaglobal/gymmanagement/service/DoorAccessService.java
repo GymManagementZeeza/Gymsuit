@@ -79,7 +79,8 @@ public class DoorAccessService {
             if (count == COMMANDS_PER_POLL) {
                 break;
             }
-            if (command.getType().isEnrollment() || command.getType() == Type.FINGER_CHECK) {
+            if (command.getType().isEnrollment() || command.getType() == Type.FINGER_CHECK
+                    || command.getType() == Type.RAW) {
                 LocalDateTime started = command.getSentAt() == null ? command.getCreatedAt() : command.getSentAt();
                 if (started.isBefore(now.minusMinutes(2))) {
                     command.setDoneAt(now);
@@ -131,6 +132,7 @@ public class DoorAccessService {
             case DELETE_FINGERS -> "DATA DELETE FINGERTMP " + pin;
             case GREET_QUERY, GREET_SET -> greetingService.render(command);
             case ENROLL_FINGER -> "ENROLL_FP " + pin + "\tFID=" + command.getFingerId() + "\tRETRY=3\tOVERWRITE=1";
+            case RAW -> command.getText() == null || command.getText().isBlank() ? null : command.getText().strip();
         };
     }
 
@@ -155,6 +157,9 @@ public class DoorAccessService {
                         .ifPresent(command -> {
                             command.setDoneAt(LocalDateTime.now());
                             command.setReturnCode(result);
+                            if (command.getType() == Type.RAW) {
+                                command.setResultText(body.length() > 8000 ? body.substring(0, 8000) : body);
+                            }
                             commandRepository.save(command);
                             fingersAnswered(command, result);
                         });
