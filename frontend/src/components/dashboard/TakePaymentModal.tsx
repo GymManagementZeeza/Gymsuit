@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { X } from "lucide-react";
 import ErrorBanner from "@/components/dashboard/ErrorBanner";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
-import { takePlanPayment, type PaymentMethod } from "@/lib/memberPayments";
+import { renewPlanPayment, takePlanPayment, type PaymentMethod } from "@/lib/memberPayments";
 import type { Member } from "@/lib/members";
 import type { MemberSubscription } from "@/lib/memberSubscriptions";
 import type { Gym } from "@/lib/gyms";
@@ -23,6 +23,7 @@ export default function TakePaymentModal({
   member,
   subscription,
   gym,
+  renew = false,
   onClose,
   onPaid,
 }: {
@@ -30,6 +31,8 @@ export default function TakePaymentModal({
   member: Member;
   subscription: MemberSubscription;
   gym: Gym | null;
+  /** Renew the member's current (overdue) plan instead of paying for a plan awaiting payment. */
+  renew?: boolean;
   onClose: () => void;
   onPaid: () => void;
 }) {
@@ -66,7 +69,7 @@ export default function TakePaymentModal({
     setError(null);
     setSaving(true);
     try {
-      await takePlanPayment(gymId, member.id, method);
+      await (renew ? renewPlanPayment : takePlanPayment)(gymId, member.id, method);
       onPaid();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record this payment.");
@@ -79,7 +82,7 @@ export default function TakePaymentModal({
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto border border-[#d8d8d1] bg-white">
         <div className="flex items-center justify-between border-b border-[#e5e5de] p-5">
           <div>
-            <p className="ledger-label">Take payment</p>
+            <p className="ledger-label">{renew ? "Renew membership" : "Take payment"}</p>
             <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">
               {member.firstName} {member.lastName}
             </h2>
@@ -176,7 +179,7 @@ export default function TakePaymentModal({
       {confirmOpen && (
         <ConfirmDialog
           title="Payment received?"
-          description={`Confirm you've received ${subscription.planCurrency} ${subscription.planPrice} from ${member.firstName} for the ${subscription.planName} plan. This activates the plan.`}
+          description={`Confirm you've received ${subscription.planCurrency} ${subscription.planPrice} from ${member.firstName} for the ${subscription.planName} plan. ${renew ? "This renews the plan from today." : "This activates the plan."}`}
           confirmLabel="Yes, received"
           onConfirm={handleConfirmPaid}
           onCancel={() => setConfirmOpen(false)}

@@ -51,6 +51,14 @@ export function takePlanPayment(gymId: number, memberId: number, paymentMethod: 
   });
 }
 
+/** Renews the member's current plan for one more period — from today if it already ended. Amount comes from the plan. */
+export function renewPlanPayment(gymId: number, memberId: number, paymentMethod: PaymentMethod) {
+  return authFetch<MemberPayment>(`/api/gyms/${gymId}/members/${memberId}/payments/renew`, {
+    method: "POST",
+    body: JSON.stringify({ paymentMethod }),
+  });
+}
+
 export function paymentMethodLabel(method: PaymentMethod) {
   switch (method) {
     case "CASH":

@@ -292,6 +292,7 @@ function MemberMobileCard({
   assigningTrainerFor,
   onAssignTrainer,
   onTakePayment,
+  onRenew,
   onInvoice,
   onReceipt,
   onPlan,
@@ -310,6 +311,8 @@ function MemberMobileCard({
   assigningTrainerFor: number | null;
   onAssignTrainer: (trainerId: number | null) => void;
   onTakePayment: () => void;
+  /** Present only when the member's plan has ended and nothing is awaiting payment. */
+  onRenew?: () => void;
   onInvoice: (subscription: MemberSubscription) => void;
   onReceipt: (payment: MemberPayment) => void;
   onPlan: () => void;
@@ -421,6 +424,7 @@ function MemberMobileCard({
           </DetailRow>
           <div className="flex flex-wrap items-center gap-2 pt-3">
             {pending && <RowAction onClick={onTakePayment}>Take payment</RowAction>}
+            {onRenew && <RowAction onClick={onRenew}>Renew</RowAction>}
             {invoiceSub && <RowAction onClick={() => onInvoice(invoiceSub)}>Invoice</RowAction>}
             {latestPaid && receiptSub && <RowAction onClick={() => onReceipt(latestPaid)}>Receipt</RowAction>}
             <RowAction onClick={onPlan}>Plan</RowAction>
@@ -497,6 +501,7 @@ function MembersPanel() {
   const [planModalMember, setPlanModalMember] = useState<Member | null>(null);
   const [expiryTarget, setExpiryTarget] = useState<{ member: Member; subscription: MemberSubscription } | null>(null);
   const [takePaymentMember, setTakePaymentMember] = useState<Member | null>(null);
+  const [renewMember, setRenewMember] = useState<Member | null>(null);
   const [invoiceTarget, setInvoiceTarget] = useState<{ member: Member; subscription: MemberSubscription } | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<{ member: Member; subscription: MemberSubscription; payment: MemberPayment } | null>(null);
   const [registrationQrOpen, setRegistrationQrOpen] = useState(false);
@@ -875,6 +880,9 @@ function MembersPanel() {
                       {pending && (
                         <RowAction onClick={() => setTakePaymentMember(member)}>Take payment</RowAction>
                       )}
+                      {!pending && isExpiredSubscription(subscription) && (
+                        <RowAction onClick={() => setRenewMember(member)}>Renew</RowAction>
+                      )}
                       <RowAction onClick={() => setModalState(member)}>Edit</RowAction>
                       <RowMenu
                         label={`More actions for ${member.firstName} ${member.lastName}`}
@@ -925,6 +933,7 @@ function MembersPanel() {
                 assigningTrainerFor={assigningTrainerFor}
                 onAssignTrainer={(trainerId) => handleAssignTrainer(member.id, trainerId)}
                 onTakePayment={() => setTakePaymentMember(member)}
+                onRenew={!pending && isExpiredSubscription(subscription) ? () => setRenewMember(member) : undefined}
                 onInvoice={(sub) => setInvoiceTarget({ member, subscription: sub })}
                 onReceipt={(payment) => {
                   if (receiptSub) setReceiptTarget({ member, subscription: receiptSub, payment });
@@ -1023,6 +1032,21 @@ function MembersPanel() {
           onClose={() => setTakePaymentMember(null)}
           onPaid={() => {
             setTakePaymentMember(null);
+            refreshSubscriptions();
+          }}
+        />
+      )}
+
+      {renewMember && subscriptionsByMember[renewMember.id] && (
+        <TakePaymentModal
+          gymId={gymId}
+          member={renewMember}
+          subscription={subscriptionsByMember[renewMember.id]}
+          gym={gym}
+          renew
+          onClose={() => setRenewMember(null)}
+          onPaid={() => {
+            setRenewMember(null);
             refreshSubscriptions();
           }}
         />

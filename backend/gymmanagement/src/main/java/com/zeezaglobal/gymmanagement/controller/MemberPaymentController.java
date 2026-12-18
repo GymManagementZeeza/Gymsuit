@@ -49,6 +49,14 @@ public class MemberPaymentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(memberPaymentService.payJoiningFee(gymId, memberId, request));
     }
 
+    /** Renews the member's current plan for one more period; the amount is the plan's price. */
+    @PostMapping("/members/{memberId}/payments/renew")
+    @PreAuthorize("@security.canManageStaff(#gymId)")
+    public ResponseEntity<MemberPaymentResponse> renewPlan(
+            @PathVariable Long gymId, @PathVariable Long memberId, @Valid @RequestBody TakePlanPaymentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(memberPaymentService.recordRenewalPayment(gymId, memberId, request));
+    }
+
     @PostMapping("/members/{memberId}/payments/plan")
     @PreAuthorize("@security.canManageStaff(#gymId)")
     public ResponseEntity<MemberPaymentResponse> takePlanPayment(

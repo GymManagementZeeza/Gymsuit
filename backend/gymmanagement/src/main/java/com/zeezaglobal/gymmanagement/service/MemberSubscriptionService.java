@@ -207,6 +207,28 @@ public class MemberSubscriptionService {
         return subscription;
     }
 
+    /**
+     * Moves a member's active plan on by one period, after a renewal payment. A plan that already ended
+     * restarts from today; one still running continues from its end date, so no paid days are lost.
+     */
+    MemberSubscription renewActiveSubscription(Long gymId, Long memberId) {
+        MemberSubscription subscription = getActiveOrThrow(gymId, memberId);
+        if (subscriptionRepository.findByGymIdAndMemberIdAndStatus(gymId, memberId, SubscriptionStatus.PENDING).isPresent()) {
+            throw new BadRequestException("This member has a plan awaiting payment. Take payment for that plan instead");
+        }
+        if (!subscription.getPlan().isActive()) {
+            throw new BadRequestException("The " + subscription.getPlan().getName()
+                    + " plan is no longer offered. Use Change plan to pick another");
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate end = subscription.getCurrentPeriodEnd();
+        LocalDate start = end == null || end.isBefore(today) ? today : end;
+        subscription.setCurrentPeriodStart(start);
+        subscription.setCurrentPeriodEnd(subscription.getPlan().getBillingCycle().periodEnd(start));
+        subscription.setAutoRenew(true);
+        return subscriptionRepository.save(subscription);
+    }
+
     private void cancelIfPresent(Optional<MemberSubscription> maybeSubscription) {
         maybeSubscription.ifPresent(current -> {
             current.setStatus(SubscriptionStatus.CANCELLED);

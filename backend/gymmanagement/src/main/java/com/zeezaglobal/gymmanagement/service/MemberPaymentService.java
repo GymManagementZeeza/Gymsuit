@@ -104,24 +104,44 @@ public class MemberPaymentService {
      */
     @Transactional
     public MemberPaymentResponse recordPlanPayment(Long gymId, Long memberId, TakePlanPaymentRequest request) {
-        if (request.paymentMethod() == PaymentMethod.STRIPE || request.paymentMethod() == PaymentMethod.RAZORPAY) {
-            throw new BadRequestException(
-                    "Gateway-processed methods aren't supported for taking a plan payment here; use CASH, UPI, BANK_TRANSFER, or OTHER");
-        }
-
+        requireCounterMethod(request.paymentMethod());
         Gym gym = gymService.getGymOrThrow(gymId);
         Member member = getMemberOrThrow(gymId, memberId);
         MemberSubscription subscription = memberSubscriptionService.activatePendingSubscription(gymId, memberId);
+        return savePlanPayment(gym, member, subscription, request.paymentMethod(), "Payment for ");
+    }
 
+    /**
+     * Renews a member's current plan for one more period and records its payment at the plan's price.
+     * A member whose plan already ended starts again from today.
+     */
+    @Transactional
+    public MemberPaymentResponse recordRenewalPayment(Long gymId, Long memberId, TakePlanPaymentRequest request) {
+        requireCounterMethod(request.paymentMethod());
+        Gym gym = gymService.getGymOrThrow(gymId);
+        Member member = getMemberOrThrow(gymId, memberId);
+        MemberSubscription subscription = memberSubscriptionService.renewActiveSubscription(gymId, memberId);
+        return savePlanPayment(gym, member, subscription, request.paymentMethod(), "Renewal of ");
+    }
+
+    private static void requireCounterMethod(PaymentMethod method) {
+        if (method == PaymentMethod.STRIPE || method == PaymentMethod.RAZORPAY) {
+            throw new BadRequestException(
+                    "Gateway-processed methods aren't supported for taking a plan payment here; use CASH, UPI, BANK_TRANSFER, or OTHER");
+        }
+    }
+
+    private MemberPaymentResponse savePlanPayment(Gym gym, Member member, MemberSubscription subscription,
+                                                  PaymentMethod method, String notePrefix) {
         MemberPayment payment = new MemberPayment();
         payment.setGym(gym);
         payment.setMember(member);
         payment.setSubscription(subscription);
         payment.setAmount(subscription.getPlan().getPrice());
         payment.setCurrency(subscription.getPlan().getCurrency());
-        payment.setPaymentMethod(request.paymentMethod());
+        payment.setPaymentMethod(method);
         payment.setStatus(MemberPaymentStatus.SUCCEEDED);
-        payment.setNotes("Payment for " + subscription.getPlan().getName() + " plan");
+        payment.setNotes(notePrefix + subscription.getPlan().getName() + " plan");
         payment.setPeriodStart(subscription.getCurrentPeriodStart());
         payment.setPeriodEnd(subscription.getCurrentPeriodEnd());
         payment.setCreatedAt(LocalDateTime.now());
@@ -131,7 +151,7 @@ public class MemberPaymentService {
         eventPublisher.publishActivity(gym.getId(), ActivityType.PAYMENT_RECEIVED,
                 "Payment received " + payment.getCurrency() + " " + formatAmount(payment.getAmount())
                         + " from " + member.getFirstName() + " " + member.getLastName()
-                        + " for the " + subscription.getPlan().getName() + " plan (" + request.paymentMethod().name() + ")");
+                        + " for the " + subscription.getPlan().getName() + " plan (" + method.name() + ")");
         return MemberPaymentResponse.fromEntity(payment);
     }
 
