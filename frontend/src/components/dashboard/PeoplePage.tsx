@@ -21,6 +21,7 @@ import TakePaymentModal from "@/components/dashboard/TakePaymentModal";
 import InvoiceModal from "@/components/dashboard/InvoiceModal";
 import RegistrationQrModal from "@/components/dashboard/RegistrationQrModal";
 import NotifyModal from "@/components/dashboard/NotifyModal";
+import FingerprintModal from "@/components/dashboard/FingerprintModal";
 import PaymentCountdownBar from "@/components/dashboard/PaymentCountdownBar";
 import ErrorBanner from "@/components/dashboard/ErrorBanner";
 import { useSession } from "@/hooks/useSession";
@@ -29,6 +30,7 @@ import { listCurrentSubscriptions, listPendingSubscriptions, type MemberSubscrip
 import { listGymPayments, type MemberPayment } from "@/lib/memberPayments";
 import { listMembershipPlans, type MembershipPlan } from "@/lib/membershipPlans";
 import { getGym, type Gym } from "@/lib/gyms";
+import { listAttendanceDevices, type AttendanceDevice } from "@/lib/attendanceDevices";
 import { getCurrentUser, type CurrentUser } from "@/lib/users";
 import { listTeamManagers, removeManager as removeManagerRequest, type TeamManager } from "@/lib/team";
 import { listTrainers, deleteTrainer, type Trainer } from "@/lib/trainers";
@@ -296,6 +298,7 @@ function MemberMobileCard({
   onSetExpiry,
   onEdit,
   onNotify,
+  onFingerprint,
 }: {
   member: Member;
   index: number;
@@ -314,6 +317,8 @@ function MemberMobileCard({
   onSetExpiry?: () => void;
   onEdit: () => void;
   onNotify: () => void;
+  /** Present only when the gym has an attendance device. */
+  onFingerprint?: () => void;
 }) {
   const invoiceSub = invoiceableSubscription(subscription, pending);
   const receiptSub = subscription ?? pending;
@@ -421,6 +426,7 @@ function MemberMobileCard({
             <RowAction onClick={onPlan}>Plan</RowAction>
             {onSetExpiry && <RowAction onClick={onSetExpiry}>Set expiry</RowAction>}
             <RowAction onClick={onEdit}>Edit</RowAction>
+            {onFingerprint && <RowAction onClick={onFingerprint}>Fingerprint</RowAction>}
             <button
               type="button"
               className="grid size-9 shrink-0 place-items-center rounded-2xl bg-black/[0.07] text-stone-800 transition hover:bg-black/[0.12]"
@@ -495,6 +501,8 @@ function MembersPanel() {
   const [receiptTarget, setReceiptTarget] = useState<{ member: Member; subscription: MemberSubscription; payment: MemberPayment } | null>(null);
   const [registrationQrOpen, setRegistrationQrOpen] = useState(false);
   const [notifyMemberTarget, setNotifyMemberTarget] = useState<Member | null>(null);
+  const [fingerprintMember, setFingerprintMember] = useState<Member | null>(null);
+  const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [assigningTrainerFor, setAssigningTrainerFor] = useState<number | null>(null);
 
   const handleAssignTrainer = async (memberId: number, trainerId: number | null) => {
@@ -568,6 +576,14 @@ function MembersPanel() {
     return () => {
       cancelled = true;
     };
+  }, [gymId]);
+
+  // Fingerprint enrollment shows only for gyms with an attendance device.
+  useEffect(() => {
+    if (!gymId) return;
+    listAttendanceDevices(gymId)
+      .then(setDevices)
+      .catch(() => setDevices([]));
   }, [gymId]);
 
   const filtered = useMemo(() => {
@@ -874,6 +890,9 @@ function MembersPanel() {
                             ? [{ label: "Set expiry date", onClick: () => setExpiryTarget({ member, subscription: receiptSub }) }]
                             : []),
                           { label: "Notify", onClick: () => setNotifyMemberTarget(member) },
+                          ...(devices.length > 0
+                            ? [{ label: "Fingerprint", onClick: () => setFingerprintMember(member) }]
+                            : []),
                         ]}
                       />
                     </div>
@@ -914,6 +933,7 @@ function MembersPanel() {
                 onSetExpiry={receiptSub ? () => setExpiryTarget({ member, subscription: receiptSub }) : undefined}
                 onEdit={() => setModalState(member)}
                 onNotify={() => setNotifyMemberTarget(member)}
+                onFingerprint={devices.length > 0 ? () => setFingerprintMember(member) : undefined}
               />
             );
           })}
@@ -1039,6 +1059,15 @@ function MembersPanel() {
           member={notifyMemberTarget}
           onClose={() => setNotifyMemberTarget(null)}
           onSent={() => setNotifyMemberTarget(null)}
+        />
+      )}
+
+      {fingerprintMember && devices.length > 0 && (
+        <FingerprintModal
+          gymId={gymId}
+          member={fingerprintMember}
+          devices={devices}
+          onClose={() => setFingerprintMember(null)}
         />
       )}
     </section>
