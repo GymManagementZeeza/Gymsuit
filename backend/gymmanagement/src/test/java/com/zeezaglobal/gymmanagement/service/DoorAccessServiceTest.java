@@ -28,6 +28,7 @@ class DoorAccessServiceTest {
     private final List<DeviceUser> users = new ArrayList<>();
     private final List<DeviceFingerprint> fingers = new ArrayList<>();
     private final List<DeviceCommand> commands = new ArrayList<>();
+    private final List<EnrolledFinger> enrolled = new ArrayList<>();
     private final List<MemberSubscription> subscriptions = new ArrayList<>();
     private final AttendanceDevice device = new AttendanceDevice();
     private DoorAccessService service;
@@ -85,9 +86,16 @@ class DoorAccessServiceTest {
                 commands.stream().filter(c -> c.getId().equals(i.getArgument(0))).findFirst());
         doAnswer(i -> commands.removeAll(list(i.getArgument(0)))).when(commandRepo).deleteAll(any());
 
+        var enrolledRepo = mock(EnrolledFingerRepository.class);
+        when(enrolledRepo.save(any())).thenAnswer(i -> keep(enrolled, i.getArgument(0)));
+        when(enrolledRepo.findAllByDeviceIdAndMemberId(any(), any())).thenAnswer(i -> List.copyOf(enrolled));
+        when(enrolledRepo.findByDeviceIdAndMemberIdAndFingerId(any(), any(), anyInt())).thenAnswer(i ->
+                enrolled.stream().filter(f -> f.getFingerId() == (int) i.getArgument(2)).findFirst());
+        doAnswer(i -> enrolled.removeAll(list(i.getArgument(0)))).when(enrolledRepo).deleteAll(any());
+
         when(devices.findById(9L)).thenReturn(Optional.of(device));
         service = new DoorAccessService(devices, userRepo, fingerRepo, commandRepo, members, subscriptionRepo,
-                new BiometricCipher("", "test-secret"), mock(DeviceGreetingService.class));
+                new BiometricCipher("", "test-secret"), mock(DeviceGreetingService.class), enrolledRepo);
     }
 
     private static <T> T keep(List<T> list, T item) {
@@ -200,6 +208,31 @@ class DoorAccessServiceTest {
         assertTrue(service.commandsFor(9L).contains("DATA DELETE FINGERTMP PIN=42"));
         service.commandResults(9L, "ID=" + started.id() + "&Return=0&CMD=DATA");
         assertEquals("DONE", service.enrollmentStatus(1L, 9L, started.id()).state());
+    }
+
+    @Test
+    void showsWhichFingersTheDeviceHolds() {
+        device.setBlockingMode(null);
+        device.setLastSeenAt(LocalDateTime.now());
+        EnrolledFinger gone = new EnrolledFinger();
+        gone.setFingerId(3);
+        gone.setSeenAt(LocalDateTime.now().minusDays(1));
+        enrolled.add(gone);
+
+        assertTrue(service.checkFingers(1L, 9L, 42L).checking());
+        String reply = service.commandsFor(9L);
+        assertTrue(reply.contains("DATA QUERY FINGERTMP PIN=42"));
+        service.receiveUserData(9L, FINGER + "\n" + FINGER.replace("FID=6", "FID=5"));
+        var id = Pattern.compile("C:(\\d+):").matcher(reply);
+        assertTrue(id.find());
+        service.commandResults(9L, "ID=" + id.group(1) + "&Return=0&CMD=DATA");
+
+        var fingersNow = service.enrolledFingers(1L, 9L, 42L);
+        assertEquals(List.of(5, 6), fingersNow.fingerIds());
+        assertFalse(fingersNow.checking());
+        assertNotNull(fingersNow.checkedAt());
+        // Only finger numbers are kept, never the template.
+        assertTrue(fingers.isEmpty());
     }
 
     @Test
