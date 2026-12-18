@@ -160,7 +160,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
   const [streak, setStreak] = useState<number | null>(null);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const closeNav = () => setNavOpen(false);
-  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const todayLabel = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
   const [eyebrow, title] =
     pathname === "/clientdashboard"
       ? [todayLabel, "A little progress looks good on you."]

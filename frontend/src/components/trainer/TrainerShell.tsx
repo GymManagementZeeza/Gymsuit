@@ -138,8 +138,8 @@ export function TrainerShell({ children }: { children: ReactNode }) {
   const [pendingRequests, setPendingRequests] = useState(0);
   const [specialization, setSpecialization] = useState<string | null>(null);
   const closeNav = () => setNavOpen(false);
-  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-  const weekLabel = `Week of ${startOfWeek(new Date()).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+  const todayLabel = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  const weekLabel = `Week of ${startOfWeek(new Date()).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}`;
   const [eyebrow, title] =
     pathname === "/trainerdashboard"
       ? [todayLabel, "Your day has a good rhythm."]

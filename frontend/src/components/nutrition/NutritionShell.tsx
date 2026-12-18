@@ -112,7 +112,7 @@ export function NutritionShell({ children }: { children: ReactNode }) {
     void logout().finally(() => router.push("/diet"));
   };
 
-  const todayLabel = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const todayLabel = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <div className="flex min-h-screen bg-[#f6f6f0] text-[#24241f]">

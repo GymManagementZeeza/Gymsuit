@@ -99,7 +99,7 @@ function MembershipCard({
         ? "Membership active"
         : subscription.status.charAt(0) + subscription.status.slice(1).toLowerCase();
   const renewsOn = subscription.currentPeriodEnd
-    ? new Date(`${subscription.currentPeriodEnd}T00:00:00`).toLocaleDateString(undefined, {
+    ? new Date(`${subscription.currentPeriodEnd}T00:00:00`).toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "long",
         year: "numeric",
@@ -107,7 +107,7 @@ function MembershipCard({
     : null;
   const renewsShort = subscription.currentPeriodEnd
     ? new Date(`${subscription.currentPeriodEnd}T00:00:00`)
-        .toLocaleDateString(undefined, { month: "short", day: "2-digit" })
+        .toLocaleDateString("en-IN", { month: "short", day: "2-digit" })
         .toUpperCase()
     : null;
   const price = Number.isInteger(subscription.planPrice)
@@ -386,7 +386,7 @@ export default function ClientHome() {
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#8a8a82]">Last log</p>
               <p className="mt-1 text-sm font-bold">
-                {latestLog ? new Date(latestLog.recordedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—"}
+                {latestLog ? new Date(latestLog.recordedAt).toLocaleDateString("en-IN", { month: "short", day: "numeric" }) : "—"}
               </p>
             </div>
           </div>

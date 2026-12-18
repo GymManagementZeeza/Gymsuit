@@ -51,11 +51,11 @@ function addDays(d: Date, n: number) {
   return next;
 }
 function fmt(d: Date) {
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 function fmtDay(isoDate: string) {
   const [y, m, d] = isoDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -340,7 +340,7 @@ export default function ClientProgressView({
               <div key={i} className="border-b border-[#f0f0ec] py-2 text-sm last:border-0">
                 <p className="font-semibold text-[#1a1a17]">{w.title}</p>
                 <p className="text-[#6b6b64]">
-                  {new Date(w.startTime).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                  {new Date(w.startTime).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                   {w.durationMinutes != null ? ` · ${w.durationMinutes} min` : ""}
                   {w.caloriesBurned != null ? ` · ${Math.round(w.caloriesBurned)} kcal` : ""}
                   {w.setCount != null ? ` · ${w.setCount} sets` : ""}

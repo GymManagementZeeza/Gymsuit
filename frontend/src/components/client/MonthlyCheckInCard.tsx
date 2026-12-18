@@ -132,7 +132,7 @@ export default function MonthlyCheckInCard({ gymId, memberId }: { gymId: number;
             return (
               <span
                 key={day.toISOString()}
-                title={`${day.toLocaleDateString(undefined, { month: "short", day: "numeric" })} · ${
+                title={`${day.toLocaleDateString("en-IN", { month: "short", day: "numeric" })} · ${
                   minutes > 0 ? `${Math.round(minutes)} min` : "No visit"
                 }`}
                 className={`aspect-square rounded-sm ${intensityClass(minutes)} ${

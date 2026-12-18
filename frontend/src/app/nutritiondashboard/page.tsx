@@ -237,7 +237,7 @@ export default function NutritionClientsPage() {
                     {[invite.firstName, invite.lastName].filter(Boolean).join(" ") || invite.email}
                   </p>
                   <p className="mt-0.5 truncate text-xs text-[#76766f]">
-                    {invite.email} · expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    {invite.email} · expires {new Date(invite.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                   </p>
                 </div>
                 <button

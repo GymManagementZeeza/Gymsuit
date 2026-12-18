@@ -12,7 +12,7 @@ function monthValue(date: Date) {
 }
 
 function monthLabel(value: string) {
-  return new Date(`${value}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return new Date(`${value}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
 
 function inMonth(dateStr: string, month: string) {
@@ -129,7 +129,7 @@ export default function MonthlyReportModal({
               <p className="mt-1 text-sm text-[#6e6e67]">{monthLabel(month)}</p>
             </div>
             <p className="text-xs text-[#8a8a82]">
-              Generated {new Date().toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+              Generated {new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
             </p>
           </div>
 
@@ -187,7 +187,7 @@ export default function MonthlyReportModal({
                   {report.incomeRows.map((row, i) => (
                     <tr key={i}>
                       <td className="py-2 pr-3 text-[#696962]">
-                        {new Date(row.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        {new Date(row.date).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
                       </td>
                       <td className="py-2 pr-3">{row.description}</td>
                       <td className="mono py-2 text-right font-semibold text-[#3f7a1f]">{money(row.amount)}</td>
@@ -223,7 +223,7 @@ export default function MonthlyReportModal({
                   {report.expenseRows.map((row, i) => (
                     <tr key={i}>
                       <td className="py-2 pr-3 text-[#696962]">
-                        {new Date(row.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        {new Date(row.date).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}
                       </td>
                       <td className="py-2 pr-3">{row.description}</td>
                       <td className="mono py-2 text-right font-semibold text-red-700">{money(row.amount)}</td>

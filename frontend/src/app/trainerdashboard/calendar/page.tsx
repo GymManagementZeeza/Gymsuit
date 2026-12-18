@@ -109,7 +109,7 @@ export default function CalendarPage() {
     return map;
   }, [mySessions, myPendingRequests, weekDays, members, memberIdForSession]);
 
-  const weekLabel = `${weekDays[0].toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${weekDays[6].toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
+  const weekLabel = `${weekDays[0].toLocaleDateString("en-IN", { month: "short", day: "numeric" })} – ${weekDays[6].toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}`;
   const today = new Date();
 
   return (

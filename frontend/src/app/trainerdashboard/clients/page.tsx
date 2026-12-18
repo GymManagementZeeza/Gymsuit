@@ -25,7 +25,7 @@ function formatWhen(iso: string) {
   const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   return isToday
     ? `Today · ${time}`
-    : `${date.toLocaleDateString(undefined, { weekday: "short" })} · ${time}`;
+    : `${date.toLocaleDateString("en-IN", { weekday: "short" })} · ${time}`;
 }
 
 export default function ClientsPage() {
@@ -326,7 +326,7 @@ export default function ClientsPage() {
                     {[invite.firstName, invite.lastName].filter(Boolean).join(" ") || invite.email}
                   </p>
                   <p className="truncate text-xs text-[#74746d]">
-                    {invite.email} · expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    {invite.email} · expires {new Date(invite.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                   </p>
                 </div>
                 <button

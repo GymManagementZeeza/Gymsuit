@@ -24,7 +24,7 @@ export const formatDateTime = (iso: string) =>
 
 export const issueLabel = (scan: DeviceScan) =>
   scan.planEndedOn
-    ? `Plan ended ${new Date(`${scan.planEndedOn}T00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`
+    ? `Plan ended ${new Date(`${scan.planEndedOn}T00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
     : "No active plan";
 
 export default function DevicesCard({ gymId, members, feed }: {

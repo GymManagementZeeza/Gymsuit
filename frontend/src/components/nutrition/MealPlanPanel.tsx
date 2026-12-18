@@ -29,7 +29,7 @@ function dayLabel(iso: string) {
   if (iso === today) return "Today";
   const tomorrow = localIsoDate(new Date(Date.now() + 86400000));
   if (iso === tomorrow) return "Tomorrow";
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 }
 
 function emptyDraft(date = localIsoDate()): Draft {

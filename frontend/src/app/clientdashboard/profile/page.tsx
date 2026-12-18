@@ -10,7 +10,7 @@ import { getGym, type Gym } from "@/lib/gyms";
 import { getCurrentSubscription, type MemberSubscription } from "@/lib/memberSubscriptions";
 
 function memberSince(joinDate: string) {
-  return new Date(`${joinDate}T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return new Date(`${joinDate}T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
 
 export default function ProfilePage() {

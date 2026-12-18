@@ -10,7 +10,7 @@ export function WeightChart({ history }: { history: WeightLog[] }) {
   }
 
   const points = history.map((log) => ({
-    label: new Date(log.recordedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+    label: new Date(log.recordedAt).toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
     v: log.weightKg,
   }));
 

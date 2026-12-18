@@ -65,7 +65,7 @@ export default function PaymentsPage() {
             {payments.map((payment) => (
               <div className="flex flex-wrap items-center gap-4 px-5 py-4" key={payment.id}>
                 <span className="mono w-24 shrink-0 text-xs text-[#8a8a82]">
-                  {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString(undefined, {
+                  {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString("en-IN", {
                     day: "2-digit",
                     month: "short",
                     year: "numeric",

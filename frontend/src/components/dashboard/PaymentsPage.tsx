@@ -25,11 +25,11 @@ function lastNMonthKeys(n: number) {
 }
 
 function monthAbbrev(monthKey: string) {
-  return new Date(`${monthKey}-01T00:00:00`).toLocaleDateString(undefined, { month: "short" }).toUpperCase();
+  return new Date(`${monthKey}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short" }).toUpperCase();
 }
 
 function monthFull(monthKey: string) {
-  return new Date(`${monthKey}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return new Date(`${monthKey}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
 
 function smoothPath(points: { x: number; y: number }[]) {
@@ -458,7 +458,7 @@ export default function PaymentsPage() {
                       <FlexPill tone={statusTone(payment.status)}>{statusLabel(payment.status)}</FlexPill>
                     </td>
                     <td className="px-4 py-4 text-xs text-stone-500">
-                      {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString(undefined, {
+                      {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString("en-IN", {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
@@ -482,7 +482,7 @@ export default function PaymentsPage() {
                         {memberNames[payment.memberId] ?? `Member #${payment.memberId}`}
                       </p>
                       <p className="mt-0.5 text-xs text-stone-400">
-                        {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString(undefined, {
+                        {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString("en-IN", {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
@@ -499,7 +499,7 @@ export default function PaymentsPage() {
                 <div className="space-y-1">
                   <DetailRow label="Method">{paymentMethodLabel(payment.paymentMethod)}</DetailRow>
                   <DetailRow label="Date">
-                    {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString(undefined, {
+                    {new Date(payment.paidAt ?? payment.createdAt).toLocaleDateString("en-IN", {
                       month: "short",
                       day: "numeric",
                       year: "numeric",
@@ -588,7 +588,7 @@ export default function PaymentsPage() {
                       </FlexPill>
                     </td>
                     <td className="px-4 py-4 text-xs text-stone-500">
-                      {new Date(transaction.occurredOn).toLocaleDateString(undefined, {
+                      {new Date(transaction.occurredOn).toLocaleDateString("en-IN", {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
@@ -610,7 +610,7 @@ export default function PaymentsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold">{transaction.description}</p>
                       <p className="mt-0.5 text-xs text-stone-400">
-                        {new Date(transaction.occurredOn).toLocaleDateString(undefined, {
+                        {new Date(transaction.occurredOn).toLocaleDateString("en-IN", {
                           month: "short",
                           day: "numeric",
                           year: "numeric",
@@ -634,7 +634,7 @@ export default function PaymentsPage() {
                 <div className="space-y-1">
                   <DetailRow label="Method">{paymentMethodLabel(transaction.paymentMethod)}</DetailRow>
                   <DetailRow label="Date">
-                    {new Date(transaction.occurredOn).toLocaleDateString(undefined, {
+                    {new Date(transaction.occurredOn).toLocaleDateString("en-IN", {
                       month: "short",
                       day: "numeric",
                       year: "numeric",

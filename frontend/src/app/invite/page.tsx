@@ -149,7 +149,7 @@ function InviteAccept() {
             {accepting ? "Accepting…" : `Accept — train with ${preview.trainerName}`}
           </button>
           <p className="text-xs text-[#8a8a82]">
-            Expires {new Date(preview.expiresAt).toLocaleDateString()}. If you weren&apos;t expecting this,
+            Expires {new Date(preview.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}. If you weren&apos;t expecting this,
             just ignore it.
           </p>
         </div>
