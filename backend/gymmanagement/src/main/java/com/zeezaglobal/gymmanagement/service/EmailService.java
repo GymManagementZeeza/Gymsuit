@@ -43,6 +43,10 @@ public class EmailService {
      * problem that retries cannot fix, so it only logs and skips.
      */
     public void sendEmail(String to, String subject, String htmlContent, String textContent) {
+        // NOTE (2026-12-19): OTP emails stopped arriving after the 02:22 deploy while the API kept
+        // answering 202. This silent skip is the prime suspect — if RESEND_API_KEY does not reach
+        // the container, every email vanishes with only this warning in the log. Redeploying to
+        // check whether a fresh container picks the Jenkins credential up again.
         if (apiKey == null || apiKey.trim().isEmpty()) {
             log.warn("RESEND_API_KEY is not set. Skipping email dispatch to {}. Content subject: {}", to, subject);
             return;
