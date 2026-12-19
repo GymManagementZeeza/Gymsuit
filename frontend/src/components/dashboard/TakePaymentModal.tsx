@@ -11,6 +11,39 @@ import type { Member } from "@/lib/members";
 import type { MemberSubscription } from "@/lib/memberSubscriptions";
 import type { Gym } from "@/lib/gyms";
 
+/** Where a renewal lands: the plan's duration is added onto the current expiry, or onto today if already expired. */
+function renewedExpiry(subscription: MemberSubscription): Date {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const end = subscription.currentPeriodEnd ? new Date(`${subscription.currentPeriodEnd}T00:00:00`) : null;
+  const start = end && end > today ? end : today;
+  const expiry = new Date(start);
+  switch (subscription.planBillingCycle) {
+    case "WEEKLY":
+      expiry.setDate(expiry.getDate() + 7);
+      break;
+    case "BIWEEKLY":
+      expiry.setDate(expiry.getDate() + 14);
+      break;
+    case "QUARTERLY":
+      expiry.setMonth(expiry.getMonth() + 3);
+      break;
+    case "SEMI_ANNUAL":
+      expiry.setMonth(expiry.getMonth() + 6);
+      break;
+    case "ANNUAL":
+      expiry.setFullYear(expiry.getFullYear() + 1);
+      break;
+    default:
+      expiry.setMonth(expiry.getMonth() + 1);
+  }
+  return expiry;
+}
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
 const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: "CASH", label: "Cash" },
   { value: "UPI", label: "UPI" },
@@ -31,7 +64,7 @@ export default function TakePaymentModal({
   member: Member;
   subscription: MemberSubscription;
   gym: Gym | null;
-  /** Renew the member's current (overdue) plan instead of paying for a plan awaiting payment. */
+  /** Renew the member's current plan instead of paying for a plan awaiting payment. Paying early adds the duration onto the current expiry. */
   renew?: boolean;
   onClose: () => void;
   onPaid: () => void;
@@ -104,6 +137,25 @@ export default function TakePaymentModal({
               {subscription.planCurrency} {subscription.planPrice}
             </span>
           </div>
+
+          {renew && (
+            <p className="text-xs leading-relaxed text-[#76766f]">
+              {subscription.currentPeriodEnd &&
+              new Date(`${subscription.currentPeriodEnd}T00:00:00`) > new Date() ? (
+                <>
+                  Current plan runs to{" "}
+                  {formatDate(new Date(`${subscription.currentPeriodEnd}T00:00:00`))}. Paying now adds the
+                  duration on top — new expiry{" "}
+                  <span className="font-bold text-[#25251f]">{formatDate(renewedExpiry(subscription))}</span>.
+                </>
+              ) : (
+                <>
+                  This renews the plan from today — new expiry{" "}
+                  <span className="font-bold text-[#25251f]">{formatDate(renewedExpiry(subscription))}</span>.
+                </>
+              )}
+            </p>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#76766f]">
@@ -179,7 +231,7 @@ export default function TakePaymentModal({
       {confirmOpen && (
         <ConfirmDialog
           title="Payment received?"
-          description={`Confirm you've received ${subscription.planCurrency} ${subscription.planPrice} from ${member.firstName} for the ${subscription.planName} plan. ${renew ? "This renews the plan from today." : "This activates the plan."}`}
+          description={`Confirm you've received ${subscription.planCurrency} ${subscription.planPrice} from ${member.firstName} for the ${subscription.planName} plan. ${renew ? `The plan will run to ${formatDate(renewedExpiry(subscription))}.` : "This activates the plan."}`}
           confirmLabel="Yes, received"
           onConfirm={handleConfirmPaid}
           onCancel={() => setConfirmOpen(false)}

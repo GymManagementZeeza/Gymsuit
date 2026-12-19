@@ -880,7 +880,7 @@ function MembersPanel() {
                       {pending && (
                         <RowAction onClick={() => setTakePaymentMember(member)}>Take payment</RowAction>
                       )}
-                      {!pending && isExpiredSubscription(subscription) && (
+                      {!pending && subscription && (
                         <RowAction onClick={() => setRenewMember(member)}>Renew</RowAction>
                       )}
                       <RowAction onClick={() => setModalState(member)}>Edit</RowAction>
@@ -933,7 +933,7 @@ function MembersPanel() {
                 assigningTrainerFor={assigningTrainerFor}
                 onAssignTrainer={(trainerId) => handleAssignTrainer(member.id, trainerId)}
                 onTakePayment={() => setTakePaymentMember(member)}
-                onRenew={!pending && isExpiredSubscription(subscription) ? () => setRenewMember(member) : undefined}
+                onRenew={!pending && subscription ? () => setRenewMember(member) : undefined}
                 onInvoice={(sub) => setInvoiceTarget({ member, subscription: sub })}
                 onReceipt={(payment) => {
                   if (receiptSub) setReceiptTarget({ member, subscription: receiptSub, payment });
