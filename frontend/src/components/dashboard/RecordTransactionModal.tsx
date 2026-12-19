@@ -5,7 +5,12 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import ErrorBanner from "@/components/dashboard/ErrorBanner";
 import type { Member } from "@/lib/members";
-import { recordTransaction, type GymTransactionRecord, type TransactionDirection } from "@/lib/transactions";
+import {
+  recordTransaction,
+  updateTransaction,
+  type GymTransactionRecord,
+  type TransactionDirection,
+} from "@/lib/transactions";
 import type { PaymentMethod } from "@/lib/memberPayments";
 
 const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
@@ -15,18 +20,25 @@ const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
   { value: "OTHER", label: "Other" },
 ];
 
+/** Records a new income/expense entry, or edits [transaction] when one is given. */
 export default function RecordTransactionModal({
   gymId,
   members,
+  transaction,
   onClose,
   onSaved,
 }: {
   gymId: number;
   members: Member[];
+  transaction?: GymTransactionRecord | null;
   onClose: () => void;
   onSaved: (transaction: GymTransactionRecord) => void;
 }) {
-  const [direction, setDirection] = useState<TransactionDirection>("EXPENSE");
+  const editing = !!transaction;
+  const [direction, setDirection] = useState<TransactionDirection>(transaction?.direction ?? "EXPENSE");
+  // A linked member who's been removed from the list still needs an option, or saving would unlink them.
+  const missingMemberId =
+    transaction?.memberId && !members.some((m) => m.id === transaction.memberId) ? transaction.memberId : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,20 +50,27 @@ export default function RecordTransactionModal({
     const data = new FormData(event.currentTarget);
     const memberId = data.get("memberId") as string;
 
+    const input = {
+      direction,
+      description: data.get("description") as string,
+      amount: Number(data.get("amount")),
+      currency: (data.get("currency") as string) || "INR",
+      paymentMethod: data.get("paymentMethod") as PaymentMethod,
+      memberId: memberId ? Number(memberId) : undefined,
+      // Staff pay entries keep their trainer / manager link; this form doesn't change it.
+      trainerId: transaction?.trainerId ?? undefined,
+      managerId: transaction?.managerId ?? undefined,
+      occurredOn: data.get("occurredOn") as string,
+      notes: (data.get("notes") as string) || undefined,
+    };
+
     try {
-      const saved = await recordTransaction(gymId, {
-        direction,
-        description: data.get("description") as string,
-        amount: Number(data.get("amount")),
-        currency: (data.get("currency") as string) || "INR",
-        paymentMethod: data.get("paymentMethod") as PaymentMethod,
-        memberId: memberId ? Number(memberId) : undefined,
-        occurredOn: data.get("occurredOn") as string,
-        notes: (data.get("notes") as string) || undefined,
-      });
+      const saved = transaction
+        ? await updateTransaction(gymId, transaction.id, input)
+        : await recordTransaction(gymId, input);
       onSaved(saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not record this transaction.");
+      setError(err instanceof Error ? err.message : editing ? "Could not save your changes." : "Could not record this transaction.");
       setLoading(false);
     }
   };
@@ -62,7 +81,9 @@ export default function RecordTransactionModal({
         <div className="flex items-center justify-between border-b border-[#e5e5de] p-5">
           <div>
             <p className="ledger-label">Payments</p>
-            <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">Record a payment</h2>
+            <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">
+              {editing ? `Edit ${direction === "INCOME" ? "income" : "expense"}` : "Record a payment"}
+            </h2>
           </div>
           <button
             type="button"
@@ -106,6 +127,7 @@ export default function RecordTransactionModal({
             <input
               name="description"
               required
+              defaultValue={transaction?.description}
               placeholder={direction === "EXPENSE" ? "Plumbing repair" : "Parking fee"}
               className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
             />
@@ -120,6 +142,7 @@ export default function RecordTransactionModal({
                 min="0.01"
                 step="0.01"
                 required
+                defaultValue={transaction ? Number(transaction.amount) : undefined}
                 className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
               />
             </label>
@@ -128,7 +151,7 @@ export default function RecordTransactionModal({
               <input
                 name="currency"
                 required
-                defaultValue="INR"
+                defaultValue={transaction?.currency ?? "INR"}
                 maxLength={3}
                 className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm uppercase outline-none transition-colors focus:border-[#24241f]"
               />
@@ -137,7 +160,7 @@ export default function RecordTransactionModal({
               <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#76766f]">Method</span>
               <select
                 name="paymentMethod"
-                defaultValue="CASH"
+                defaultValue={transaction?.paymentMethod ?? "CASH"}
                 className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
               >
                 {PAYMENT_METHODS.map((m) => (
@@ -156,7 +179,7 @@ export default function RecordTransactionModal({
                 name="occurredOn"
                 type="date"
                 required
-                defaultValue={new Date().toISOString().slice(0, 10)}
+                defaultValue={transaction?.occurredOn ?? new Date().toISOString().slice(0, 10)}
                 className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
               />
             </label>
@@ -166,10 +189,13 @@ export default function RecordTransactionModal({
               </span>
               <select
                 name="memberId"
-                defaultValue=""
+                defaultValue={transaction?.memberId ?? ""}
                 className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
               >
                 <option value="">None</option>
+                {missingMemberId && (
+                  <option value={missingMemberId}>Member #{missingMemberId}</option>
+                )}
                 {members.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.firstName} {m.lastName}
@@ -183,6 +209,7 @@ export default function RecordTransactionModal({
             <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#76766f]">Notes (optional)</span>
             <input
               name="notes"
+              defaultValue={transaction?.notes ?? ""}
               placeholder="Any extra context"
               className="h-10 border border-[#d8d8d1] bg-white px-3 text-sm outline-none transition-colors focus:border-[#24241f]"
             />
@@ -203,7 +230,7 @@ export default function RecordTransactionModal({
               disabled={loading}
               className="flex h-9 items-center gap-2 bg-[#c7f36a] px-4 text-xs font-bold text-[#25251f] transition hover:bg-[#d8ff8a] disabled:opacity-60"
             >
-              {loading ? "Saving…" : "Record payment"}
+              {loading ? "Saving…" : editing ? "Save changes" : "Record payment"}
             </button>
           </div>
         </form>

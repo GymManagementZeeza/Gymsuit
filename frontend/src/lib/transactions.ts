@@ -36,6 +36,18 @@ export function listTransactions(gymId: number) {
   return authFetch<GymTransactionRecord[]>(`/api/gyms/${gymId}/transactions`);
 }
 
+/** Replaces every field of an entry. Send trainerId / managerId / memberId back to keep those links. */
+export function updateTransaction(gymId: number, id: number, input: TransactionInput) {
+  return authFetch<GymTransactionRecord>(`/api/gyms/${gymId}/transactions/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteTransaction(gymId: number, id: number) {
+  return authFetch<void>(`/api/gyms/${gymId}/transactions/${id}`, { method: "DELETE" });
+}
+
 export function recordTransaction(gymId: number, input: TransactionInput) {
   return authFetch<GymTransactionRecord>(`/api/gyms/${gymId}/transactions`, {
     method: "POST",

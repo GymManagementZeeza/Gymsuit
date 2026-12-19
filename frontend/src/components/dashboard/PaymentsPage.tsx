@@ -10,9 +10,10 @@ import MonthlyReportModal from "@/components/dashboard/MonthlyReportModal";
 import { useSession } from "@/hooks/useSession";
 import { listMembers, type Member } from "@/lib/members";
 import { listGymPayments, paymentMethodLabel, type MemberPayment } from "@/lib/memberPayments";
-import { listTransactions, type GymTransactionRecord } from "@/lib/transactions";
+import { deleteTransaction, listTransactions, type GymTransactionRecord } from "@/lib/transactions";
+import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
 import { getGym, type Gym } from "@/lib/gyms";
-import { ArrowUpRight, Banknote, Clock3, Plus, Printer, TrendingDown } from "lucide-react";
+import { ArrowUpRight, Banknote, Clock3, Pencil, Plus, Printer, Trash2, TrendingDown } from "lucide-react";
 
 function lastNMonthKeys(n: number) {
   const now = new Date();
@@ -70,6 +71,9 @@ export default function PaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState<GymTransactionRecord | null>(null);
+  const [deletingTransaction, setDeletingTransaction] = useState<GymTransactionRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -89,6 +93,22 @@ export default function PaymentsPage() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  const handleDeleteTransaction = async () => {
+    if (!gymId || !deletingTransaction) return;
+    setDeletingBusy(true);
+    try {
+      await deleteTransaction(gymId, deletingTransaction.id);
+      const removedId = deletingTransaction.id;
+      setTransactions((prev) => prev.filter((t) => t.id !== removedId));
+      setDeletingTransaction(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete this entry.");
+      setDeletingTransaction(null);
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
 
   const memberNames = useMemo(() => {
     const map: Record<number, string> = {};
@@ -558,6 +578,7 @@ export default function PaymentsPage() {
                   <th className="px-4 py-3">Method</th>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Date</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
@@ -593,6 +614,13 @@ export default function PaymentsPage() {
                         day: "numeric",
                         year: "numeric",
                       })}
+                    </td>
+                    <td className="px-5 py-4">
+                      <TransactionActions
+                        description={transaction.description}
+                        onEdit={() => setEditingTransaction(transaction)}
+                        onDelete={() => setDeletingTransaction(transaction)}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -647,6 +675,13 @@ export default function PaymentsPage() {
                       {transaction.notes ?? ""}
                     </DetailRow>
                   )}
+                  <div className="flex justify-end pt-2">
+                    <TransactionActions
+                      description={transaction.description}
+                      onEdit={() => setEditingTransaction(transaction)}
+                      onDelete={() => setDeletingTransaction(transaction)}
+                    />
+                  </div>
                 </div>
               </ExpandableRow>
             ))}
@@ -666,6 +701,32 @@ export default function PaymentsPage() {
         />
       )}
 
+      {editingTransaction && gymId && (
+        <RecordTransactionModal
+          gymId={gymId}
+          members={members}
+          transaction={editingTransaction}
+          onClose={() => setEditingTransaction(null)}
+          onSaved={(saved) => {
+            setEditingTransaction(null);
+            setTransactions((prev) => prev.map((t) => (t.id === saved.id ? saved : t)));
+          }}
+        />
+      )}
+
+      {deletingTransaction && (
+        <ConfirmDialog
+          title={`Delete this ${deletingTransaction.direction === "INCOME" ? "income" : "expense"}?`}
+          description={`Are you sure you want to delete "${deletingTransaction.description}" (${deletingTransaction.currency} ${Number(
+            deletingTransaction.amount
+          ).toFixed(2)})? It will be removed from your records and reports. This can't be undone.`}
+          confirmLabel={deletingBusy ? "Deleting…" : "Delete"}
+          onConfirm={handleDeleteTransaction}
+          onCancel={() => setDeletingTransaction(null)}
+          disabled={deletingBusy}
+        />
+      )}
+
       {reportOpen && (
         <MonthlyReportModal
           gym={gym}
@@ -675,6 +736,37 @@ export default function PaymentsPage() {
           onClose={() => setReportOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+function TransactionActions({
+  description,
+  onEdit,
+  onDelete,
+}: {
+  description: string;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`Edit ${description}`}
+        className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-200"
+      >
+        <Pencil className="size-3.5" /> Edit
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label={`Delete ${description}`}
+        className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-[#ffe3e3]"
+      >
+        <Trash2 className="size-3.5" /> Delete
+      </button>
     </div>
   );
 }
