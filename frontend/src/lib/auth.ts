@@ -2,7 +2,7 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://api
 
 export type LoginResponse = {
   token: string;
-  role: "ADMIN" | "OWNER" | "MANAGER" | "TRAINER" | "NUTRITIONIST" | "MEMBER";
+  role: "SUPER_ADMIN" | "ADMIN" | "OWNER" | "MANAGER" | "TRAINER" | "NUTRITIONIST" | "MEMBER";
   gymId: number | null;
   trainerId: number | null;
   memberId: number | null;
@@ -72,6 +72,8 @@ export function switchToGym(gymId: number) {
 
 export function dashboardPathForRole(role: LoginResponse["role"]): string {
   switch (role) {
+    case "SUPER_ADMIN":
+      return "/superadmin";
     case "TRAINER":
       return "/trainerdashboard";
     case "NUTRITIONIST":

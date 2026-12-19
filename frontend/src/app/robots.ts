@@ -18,6 +18,8 @@ export default function robots(): MetadataRoute.Robots {
           "/nutritiondashboard",
           "/nutritiondashboard/",
           "/otp",
+          "/superadmin",
+          "/superadmin/",
           "/scanner",
         ],
       },

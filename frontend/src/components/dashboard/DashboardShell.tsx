@@ -369,7 +369,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }, [session]);
 
   const displayGymName = gymName ?? t.settings.yourGym;
-  const roleLabel = session ? (t.roles[session.role] ?? session.role) : "";
+  const roleLabel = session ? (t.roles[session.role as keyof typeof t.roles] ?? session.role) : "";
   const displayName = userName ?? "";
   const initials =
     displayName
