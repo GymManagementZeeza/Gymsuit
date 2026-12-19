@@ -81,6 +81,8 @@ public class DoorAccessService {
     private final GymRepository gymRepository;
     private final ManagerRepository managerRepository;
     private final TrainerRepository trainerRepository;
+    /** App logins (not device users): a member whose login is disabled is kept out at the door. */
+    private final com.zeezaglobal.gymmanagement.repository.UserRepository accountRepository;
 
     private final Map<Long, LocalDateTime> lastReconciled = new ConcurrentHashMap<>();
 
@@ -360,7 +362,11 @@ public class DoorAccessService {
         }
     }
 
-    /** Compares who should be blocked with who is, and queues whatever closes the gap. */
+    /**
+     * Compares who should be blocked with who is, and queues whatever closes the gap.
+     * Blocked: unpaid members (per the device's blocking mode) plus, whatever the mode,
+     * members whose login the super admin disabled — restoring the login lets them back in.
+     */
     void reconcile(AttendanceDevice device) {
         Long gymId = device.getGym().getId();
         Set<Long> members = new HashSet<>(memberRepository.findIdsByGymId(gymId));
@@ -374,7 +380,10 @@ public class DoorAccessService {
         Set<Long> unpaid = members.stream()
                 .filter(id -> mode.equals("ALL") || (mode.equals("TEST") && id.equals(device.getTestMemberId())))
                 .filter(id -> !paidUp.contains(id))
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(HashSet::new));
+        accountRepository.findDisabledMemberIdsByGymId(gymId).stream()
+                .filter(members::contains)
+                .forEach(unpaid::add);
 
         Map<Long, DeviceUser> rows = userRepository.findAllByDeviceId(device.getId()).stream()
                 .collect(Collectors.toMap(DeviceUser::getMemberId, row -> row));

@@ -89,6 +89,14 @@ public class MemberController {
         return ResponseEntity.accepted().build();
     }
 
+    /** "Delete member" in the gym dashboard: disables the member's login (hidden from the gym, restorable by the super admin). */
+    @PostMapping("/{id}/remove")
+    @PreAuthorize("@security.canManageStaff(#gymId)")
+    public ResponseEntity<Void> remove(@PathVariable Long gymId, @PathVariable Long id) {
+        memberService.removeFromGym(gymId, id);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("@security.canManageStaff(#gymId)")
     public ResponseEntity<Void> delete(@PathVariable Long gymId, @PathVariable Long id) {

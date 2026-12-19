@@ -18,6 +18,7 @@ import com.zeezaglobal.gymmanagement.entity.GymTransaction;
 import com.zeezaglobal.gymmanagement.entity.Trainer;
 import com.zeezaglobal.gymmanagement.entity.User;
 import com.zeezaglobal.gymmanagement.entity.WeightLog;
+import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.exception.ConflictException;
 import com.zeezaglobal.gymmanagement.exception.ResourceNotFoundException;
 import com.zeezaglobal.gymmanagement.messaging.EventPublisher;
@@ -68,10 +69,17 @@ public class MemberService {
     private final FoodIntakeRepository foodIntakeRepository;
     private final com.zeezaglobal.gymmanagement.repository.NutritionistClientRepository nutritionistClientRepository;
     private final com.zeezaglobal.gymmanagement.repository.MealPlanRepository mealPlanRepository;
+    private final com.zeezaglobal.gymmanagement.repository.RefreshTokenRepository refreshTokenRepository;
 
+    /**
+     * The gym's member directory. Members whose login the super admin disabled are
+     * left out (they come back if the login is restored); their records stay.
+     */
     public List<MemberResponse> findAllByGym(Long gymId) {
         gymService.getGymOrThrow(gymId);
+        java.util.Set<Long> disabled = new java.util.HashSet<>(userRepository.findDisabledMemberIdsByGymId(gymId));
         return memberRepository.findAllByGymId(gymId).stream()
+                .filter(m -> !disabled.contains(m.getId()))
                 .map(MemberResponse::fromEntity)
                 .toList();
     }
@@ -86,8 +94,10 @@ public class MemberService {
         gymService.getGymOrThrow(gymId);
         com.zeezaglobal.gymmanagement.security.UserPrincipal principal = securityService.currentUser();
         if (principal != null && principal.getRole() == Role.TRAINER && principal.getTrainerId() != null) {
+            java.util.Set<Long> disabled = new java.util.HashSet<>(userRepository.findDisabledMemberIdsByGymId(gymId));
             return memberRepository.findAllByTrainerId(principal.getTrainerId()).stream()
                     .filter(m -> m.getGym() != null && gymId.equals(m.getGym().getId()))
+                    .filter(m -> !disabled.contains(m.getId()))
                     .map(MemberResponse::fromEntity)
                     .toList();
         }
@@ -216,6 +226,28 @@ public class MemberService {
         log.setWeightKg(member.getWeightKg());
         log.setRecordedAt(LocalDateTime.now());
         weightLogRepository.save(log);
+    }
+
+    /**
+     * The gym dashboard's "Delete member": nothing is deleted. The member's login is
+     * disabled, which hides them from the gym's member list, signs them out, stops
+     * sign-in and keeps them out at the door. Their records (payments, attendance)
+     * stay, and the super admin still sees the disabled login and can restore it.
+     */
+    @Transactional
+    public void removeFromGym(Long gymId, Long id) {
+        Member member = getMemberOrThrow(gymId, id);
+        User user = userRepository.findByMemberId(member.getId())
+                .orElseThrow(() -> new BadRequestException(
+                        "This member has no login to disable. Contact GymSuit support to remove them."));
+        if (!user.isEnabled()) {
+            return;
+        }
+        user.setEnabled(false);
+        userRepository.save(user);
+        refreshTokenRepository.deleteAllByUserId(user.getId());
+        eventPublisher.publishActivity(gymId, ActivityType.MEMBER_REMOVED,
+                member.getFirstName() + " " + member.getLastName() + " was removed from the gym");
     }
 
     /**

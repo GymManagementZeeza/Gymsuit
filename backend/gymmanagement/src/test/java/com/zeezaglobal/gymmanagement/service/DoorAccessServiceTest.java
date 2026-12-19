@@ -31,6 +31,7 @@ class DoorAccessServiceTest {
     private final List<EnrolledFinger> enrolled = new ArrayList<>();
     private final List<MemberSubscription> subscriptions = new ArrayList<>();
     private final AttendanceDevice device = new AttendanceDevice();
+    private final List<Long> disabledMembers = new ArrayList<>();
     private DoorAccessService service;
     private long nextId;
 
@@ -94,11 +95,13 @@ class DoorAccessServiceTest {
         doAnswer(i -> enrolled.removeAll(list(i.getArgument(0)))).when(enrolledRepo).deleteAll(any());
 
         when(devices.findById(9L)).thenReturn(Optional.of(device));
+        var accounts = mock(UserRepository.class);
+        when(accounts.findDisabledMemberIdsByGymId(1L)).thenAnswer(i -> List.copyOf(disabledMembers));
         service = new DoorAccessService(devices, userRepo, fingerRepo, commandRepo, members, subscriptionRepo,
                 new BiometricCipher("", "test-secret"), mock(DeviceGreetingService.class), enrolledRepo,
                 mock(com.zeezaglobal.gymmanagement.repository.GymRepository.class),
                 mock(com.zeezaglobal.gymmanagement.repository.ManagerRepository.class),
-                mock(com.zeezaglobal.gymmanagement.repository.TrainerRepository.class));
+                mock(com.zeezaglobal.gymmanagement.repository.TrainerRepository.class), accounts);
     }
 
     private static <T> T keep(List<T> list, T item) {
@@ -160,6 +163,23 @@ class DoorAccessServiceTest {
         round(0);
         assertTrue(users.isEmpty());
         assertTrue(fingers.isEmpty(), "copy discarded once they are back");
+    }
+
+    @Test
+    void keepsADisabledLoginOutEvenWithBlockingOffAndLetsThemBackWhenRestored() {
+        device.setBlockingMode("OFF");
+        pay();
+        assertEquals("", round(0), "paid up and blocking off: nothing to do");
+
+        disabledMembers.add(42L);
+        assertTrue(round(0, USER, FINGER).contains("DATA QUERY USERINFO PIN=42"));
+        assertTrue(round(0).contains("DATA DELETE USERINFO PIN=42"));
+        assertEquals(State.BLOCKED, users.get(0).getState());
+
+        disabledMembers.clear();
+        assertTrue(round(0).contains("DATA UPDATE FINGERTMP PIN=42\tFID=6"));
+        round(0);
+        assertTrue(users.isEmpty());
     }
 
     @Test

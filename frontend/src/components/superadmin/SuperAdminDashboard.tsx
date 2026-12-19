@@ -169,8 +169,8 @@ export default function SuperAdminDashboard() {
     setConfirm({
       title: enable ? `Restore ${user.email}?` : `Disable ${user.email}?`,
       description: enable
-        ? "They can sign in again."
-        : "They can't sign in on the web or the app, and their token refresh stops working. Nothing is deleted, and you can undo this.",
+        ? "They can sign in again. A member also reappears in their gym's member list and can use the door again."
+        : "They can't sign in on the web or the app, a member disappears from their gym's member list and is kept out at the door. Nothing is deleted, and you can undo this.",
       label: enable ? "Restore access" : "Disable",
       danger: !enable,
       run: async () => {

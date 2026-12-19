@@ -68,6 +68,17 @@ export function updateMember(gymId: number, id: number, input: MemberInput) {
   });
 }
 
+/**
+ * The member list's "Delete member": hides the member from the gym and stops their
+ * sign-in and door access by disabling their login. Nothing is deleted; the GymSuit
+ * super admin can restore them.
+ */
+export function removeMember(gymId: number, id: number) {
+  return authFetch<void>(`/api/gyms/${gymId}/members/${id}/remove`, {
+    method: "POST",
+  });
+}
+
 export function deleteMember(gymId: number, id: number) {
   return authFetch<void>(`/api/gyms/${gymId}/members/${id}`, {
     method: "DELETE",

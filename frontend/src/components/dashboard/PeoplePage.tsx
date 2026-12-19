@@ -34,7 +34,7 @@ import { listAttendanceDevices, type AttendanceDevice } from "@/lib/attendanceDe
 import { getCurrentUser, type CurrentUser } from "@/lib/users";
 import { listTeamManagers, removeManager as removeManagerRequest, type TeamManager } from "@/lib/team";
 import { listTrainers, deleteTrainer, type Trainer } from "@/lib/trainers";
-import { assignMemberTrainer } from "@/lib/members";
+import { assignMemberTrainer, removeMember } from "@/lib/members";
 import TeamManagerModal from "@/components/dashboard/TeamManagerModal";
 import TrainerFormModal from "@/components/dashboard/TrainerFormModal";
 import TrainerPayModal from "@/components/dashboard/TrainerPayModal";
@@ -51,7 +51,7 @@ function scopeSummary(scopes: TeamManager["scopes"]) {
   return `Staff & members + ${scopes.map((s) => labels[s]).join(", ")}`;
 }
 
-type RowMenuItem = { label: string; onClick: () => void };
+type RowMenuItem = { label: string; onClick: () => void; danger?: boolean };
 
 /*
  * "More" overflow menu for table rows. Rendered in a portal with fixed
@@ -130,7 +130,11 @@ function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
                   setPos(null);
                   item.onClick();
                 }}
-                className="block w-full px-4 py-2.5 text-left text-xs font-bold text-stone-700 transition hover:bg-stone-100 focus:bg-stone-100 focus:outline-none"
+                className={`block w-full px-4 py-2.5 text-left text-xs font-bold transition focus:outline-none ${
+                  item.danger
+                    ? "text-red-700 hover:bg-red-50 focus:bg-red-50"
+                    : "text-stone-700 hover:bg-stone-100 focus:bg-stone-100"
+                }`}
               >
                 {item.label}
               </button>
@@ -300,6 +304,7 @@ function MemberMobileCard({
   onEdit,
   onNotify,
   onFingerprint,
+  onDelete,
 }: {
   member: Member;
   index: number;
@@ -322,6 +327,7 @@ function MemberMobileCard({
   onNotify: () => void;
   /** Present only when the gym has an attendance device. */
   onFingerprint?: () => void;
+  onDelete: () => void;
 }) {
   const invoiceSub = invoiceableSubscription(subscription, pending);
   const receiptSub = subscription ?? pending;
@@ -431,6 +437,7 @@ function MemberMobileCard({
             {onSetExpiry && <RowAction onClick={onSetExpiry}>Set expiry</RowAction>}
             <RowAction onClick={onEdit}>Edit</RowAction>
             {onFingerprint && <RowAction onClick={onFingerprint}>Fingerprint</RowAction>}
+            <DangerRowAction onClick={onDelete}>Delete</DangerRowAction>
             <button
               type="button"
               className="grid size-9 shrink-0 place-items-center rounded-2xl bg-black/[0.07] text-stone-800 transition hover:bg-black/[0.12]"
@@ -509,6 +516,26 @@ function MembersPanel() {
   const [fingerprintMember, setFingerprintMember] = useState<Member | null>(null);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [assigningTrainerFor, setAssigningTrainerFor] = useState<number | null>(null);
+  const [deletingMember, setDeletingMember] = useState<Member | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  /* "Delete" only disables the member's login: they drop out of this list (the server
+   * hides disabled members) but nothing is deleted, and GymSuit can restore them. */
+  const handleDeleteMember = async () => {
+    if (!gymId || !deletingMember) return;
+    setDeleting(true);
+    try {
+      await removeMember(gymId, deletingMember.id);
+      const removedId = deletingMember.id;
+      setMembers((prev) => prev.filter((m) => m.id !== removedId));
+      setDeletingMember(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete the member.");
+      setDeletingMember(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleAssignTrainer = async (memberId: number, trainerId: number | null) => {
     if (!gymId) return;
@@ -901,6 +928,7 @@ function MembersPanel() {
                           ...(devices.length > 0
                             ? [{ label: "Fingerprint", onClick: () => setFingerprintMember(member) }]
                             : []),
+                          { label: "Delete member", onClick: () => setDeletingMember(member), danger: true },
                         ]}
                       />
                     </div>
@@ -943,6 +971,7 @@ function MembersPanel() {
                 onEdit={() => setModalState(member)}
                 onNotify={() => setNotifyMemberTarget(member)}
                 onFingerprint={devices.length > 0 ? () => setFingerprintMember(member) : undefined}
+                onDelete={() => setDeletingMember(member)}
               />
             );
           })}
@@ -1083,6 +1112,17 @@ function MembersPanel() {
           member={notifyMemberTarget}
           onClose={() => setNotifyMemberTarget(null)}
           onSent={() => setNotifyMemberTarget(null)}
+        />
+      )}
+
+      {deletingMember && (
+        <ConfirmDialog
+          title="Delete member?"
+          description={`Are you sure you want to delete ${deletingMember.firstName} ${deletingMember.lastName}? They'll be removed from your member list and won't be able to sign in or use the door. Their payment history stays in your records.`}
+          confirmLabel={deleting ? "Deleting…" : "Delete"}
+          onConfirm={handleDeleteMember}
+          onCancel={() => setDeletingMember(null)}
+          disabled={deleting}
         />
       )}
 
