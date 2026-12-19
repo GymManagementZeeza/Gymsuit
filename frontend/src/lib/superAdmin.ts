@@ -81,6 +81,46 @@ export function deleteGym(gymId: number, otp: string) {
   });
 }
 
+export type AdminOtp = {
+  email: string;
+  code: string;
+  status: "ACTIVE" | "USED" | "EXPIRED";
+  expiresAt: string;
+  userId: number | null;
+  role: string | null;
+  name: string | null;
+  phone: string | null;
+  gymName: string | null;
+};
+
+/**
+ * Newest login code per email from the last ~30 minutes, so the super admin can
+ * read a code out over the phone when the email didn't arrive. Never includes the
+ * super admin's own codes.
+ */
+export function listRecentOtps() {
+  return authFetch<AdminOtp[]>("/api/admin/otps");
+}
+
+export type PurgeResult = {
+  email: string;
+  deleted: string[];
+  failed: string[];
+};
+
+/**
+ * Permanently deletes ONE person and everything tied to them: login, member /
+ * trainer / manager records in every gym, payments, health, food, workouts,
+ * challenges and points. Runs in one transaction (all or nothing). Needs a fresh
+ * OTP sent to the super admin's email.
+ */
+export function purgeUser(email: string, userId: number, otp: string) {
+  return authFetch<PurgeResult>("/api/admin/purge", {
+    method: "POST",
+    body: JSON.stringify({ email, userId, otp }),
+  });
+}
+
 /*
  * The email the super admin signed in with — needed to send fresh OTPs for
  * permanent deletes (the session token itself doesn't carry the email).

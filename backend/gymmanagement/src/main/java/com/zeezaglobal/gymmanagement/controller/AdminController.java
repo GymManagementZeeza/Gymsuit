@@ -1,6 +1,7 @@
 package com.zeezaglobal.gymmanagement.controller;
 
 import com.zeezaglobal.gymmanagement.dto.AdminGymResponse;
+import com.zeezaglobal.gymmanagement.dto.AdminOtpResponse;
 import com.zeezaglobal.gymmanagement.dto.AdminPurgeRequest;
 import com.zeezaglobal.gymmanagement.dto.AdminStatsResponse;
 import com.zeezaglobal.gymmanagement.dto.CashPaymentRequest;
@@ -15,6 +16,7 @@ import com.zeezaglobal.gymmanagement.dto.UserResponse;
 import com.zeezaglobal.gymmanagement.entity.Role;
 import com.zeezaglobal.gymmanagement.exception.BadRequestException;
 import com.zeezaglobal.gymmanagement.security.UserPrincipal;
+import com.zeezaglobal.gymmanagement.service.AdminOtpService;
 import com.zeezaglobal.gymmanagement.service.AdminService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +50,7 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AdminOtpService adminOtpService;
 
     /** Platform totals: gyms (premium vs free), gym owners, members, trainers, users by role. */
     @GetMapping("/stats")
@@ -71,6 +74,17 @@ public class AdminController {
     @GetMapping("/users")
     public List<UserResponse> users(@RequestParam(required = false) String role) {
         return adminService.listUsers(parseRole(role));
+    }
+
+    /**
+     * Recent login codes, newest code per email (active, used, or expired in the
+     * last 30 minutes) with the person's name, phone and gym — so the super admin
+     * can phone someone whose OTP email didn't arrive. The super admin's own codes
+     * are never listed (they confirm permanent deletes).
+     */
+    @GetMapping("/otps")
+    public List<AdminOtpResponse> recentOtps(@AuthenticationPrincipal UserPrincipal principal) {
+        return adminOtpService.recentCodes(principal.getUsername());
     }
 
     /** Revokes a user's access: they cannot log in again (web, OTP and token refresh all check it). */

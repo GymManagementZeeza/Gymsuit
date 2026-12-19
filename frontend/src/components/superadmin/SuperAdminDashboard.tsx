@@ -4,9 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import {
   Building2,
+  Check,
+  Copy,
   Crown,
   Dumbbell,
+  KeyRound,
   LogOut,
+  Phone,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -28,16 +32,18 @@ import {
   getSuperAdminEmail,
   listAdminGyms,
   listAdminUsers,
+  listRecentOtps,
+  purgeUser,
   setGymPlan,
   setUserEnabled,
   subscribeSuperAdminEmail,
   type AdminGym,
+  type AdminOtp,
   type AdminStats,
   type AdminUser,
-  type DeleteResult,
 } from "@/lib/superAdmin";
 
-type Tab = "overview" | "gyms" | "users";
+type Tab = "overview" | "gyms" | "users" | "codes";
 
 const ROLE_ORDER = ["SUPER_ADMIN", "ADMIN", "OWNER", "MANAGER", "TRAINER", "NUTRITIONIST", "MEMBER"];
 
@@ -72,6 +78,7 @@ export default function SuperAdminDashboard() {
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [gymToDelete, setGymToDelete] = useState<AdminGym | null>(null);
+  const [userToPurge, setUserToPurge] = useState<AdminUser | null>(null);
 
   const loadedOnce = useRef(false);
 
@@ -244,6 +251,7 @@ export default function SuperAdminDashboard() {
               ["overview", "Overview"],
               ["gyms", `Gyms${stats ? ` · ${stats.totalGyms}` : ""}`],
               ["users", `Users${stats ? ` · ${stats.totalUsers}` : ""}`],
+              ["codes", "Login codes"],
             ] as [Tab, string][]
           ).map(([key, label]) => (
             <button
@@ -280,6 +288,7 @@ export default function SuperAdminDashboard() {
             {tab === "gyms" && (
               <GymsTab gyms={gyms} onTogglePlan={askTogglePlan} onDelete={setGymToDelete} />
             )}
+            {tab === "codes" && <LoginCodesTab />}
             {tab === "users" && (
               <UsersTab
                 users={users}
@@ -287,6 +296,7 @@ export default function SuperAdminDashboard() {
                 adminEmail={adminEmail}
                 onToggle={askToggleUser}
                 onDelete={askDeleteUser}
+                onPurge={setUserToPurge}
               />
             )}
           </>
@@ -322,17 +332,65 @@ export default function SuperAdminDashboard() {
       )}
 
       {gymToDelete && (
-        <DeleteGymDialog
-          gym={gymToDelete}
+        <OtpDeleteDialog
+          title={`Delete ${gymToDelete.name} permanently?`}
+          description={
+            <p>
+              This removes the gym and everything inside it: {gymToDelete.memberCount} members,{" "}
+              {gymToDelete.trainerCount} trainers, their logins, sessions, payments, plans and activity. It can&apos;t
+              be undone.
+            </p>
+          }
+          confirmText={gymToDelete.name}
+          confirmPrompt="Type the gym name to confirm"
+          actionLabel="Delete gym"
           adminEmail={adminEmail}
           onClose={() => setGymToDelete(null)}
-          onDeleted={async (result) => {
+          run={async (otp) => {
+            const result = await deleteGym(gymToDelete.id, otp);
             setGymToDelete(null);
-            setGyms((list) => list.filter((g) => g.id !== result.gymId));
             setNotice(
               result.failed.length
                 ? `Deleted ${result.gymName}, but some items couldn't be removed: ${result.failed.join(", ")}`
                 : `Deleted ${result.gymName} and everything in it.`
+            );
+            await load();
+          }}
+        />
+      )}
+
+      {userToPurge && (
+        <OtpDeleteDialog
+          title={`Delete ${userToPurge.email} and all their data?`}
+          description={
+            <>
+              <p>This permanently removes, in one go:</p>
+              <ul className="mt-1.5 list-disc pl-5">
+                <li>their login and every session</li>
+                <li>their member records in every gym, with payments and subscriptions</li>
+                <li>their trainer or manager record (assigned members are unassigned)</li>
+                <li>food, workouts, health and sync data, challenges, badges and points</li>
+              </ul>
+              <p className="mt-1.5">
+                It&apos;s all or nothing, and it can&apos;t be undone. To just stop them signing in, use Disable.
+              </p>
+            </>
+          }
+          confirmText={userToPurge.email}
+          confirmPrompt="Type their email to confirm"
+          actionLabel="Delete everything"
+          adminEmail={adminEmail}
+          onClose={() => setUserToPurge(null)}
+          run={async (otp) => {
+            const result = await purgeUser(userToPurge.email, userToPurge.id, otp);
+            setUserToPurge(null);
+            const items = `${result.deleted.length} item${result.deleted.length === 1 ? "" : "s"}`;
+            setNotice(
+              result.failed.length === 0
+                ? `Deleted ${result.email} and all their data (${items}).`
+                : result.deleted.length === 0
+                  ? `Nothing was deleted for ${result.email}: ${result.failed.join("; ")}`
+                  : `Deleted ${items} for ${result.email}, but some couldn't be removed: ${result.failed.join("; ")}`
             );
             await load();
           }}
@@ -526,23 +584,35 @@ function GymsTab({
   );
 }
 
-function DeleteGymDialog({
-  gym,
+/**
+ * Permanent delete gate: type [confirmText] exactly, get a fresh code emailed to
+ * the super admin, then [run] the delete with that code (one code, one delete).
+ */
+function OtpDeleteDialog({
+  title,
+  description,
+  confirmText,
+  confirmPrompt,
+  actionLabel,
   adminEmail,
   onClose,
-  onDeleted,
+  run,
 }: {
-  gym: AdminGym;
+  title: string;
+  description: ReactNode;
+  confirmText: string;
+  confirmPrompt: string;
+  actionLabel: string;
   adminEmail: string | null;
   onClose: () => void;
-  onDeleted: (result: DeleteResult) => Promise<void>;
+  run: (otp: string) => Promise<void>;
 }) {
   const [sent, setSent] = useState(false);
   const [otp, setOtp] = useState("");
-  const [typedName, setTypedName] = useState("");
+  const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const nameMatches = typedName.trim() === gym.name.trim();
+  const matches = typed.trim().toLowerCase() === confirmText.trim().toLowerCase();
 
   const send = async () => {
     if (!adminEmail) {
@@ -565,10 +635,9 @@ function DeleteGymDialog({
     setBusy(true);
     setError(null);
     try {
-      const result = await deleteGym(gym.id, otp);
-      await onDeleted(result);
+      await run(otp);
     } catch (err) {
-      setError(errorText(err, "Could not delete the gym."));
+      setError(errorText(err, "The delete didn't go through."));
       setBusy(false);
     }
   };
@@ -579,23 +648,18 @@ function DeleteGymDialog({
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-red-50 text-red-600">
           <Trash2 className="size-4" />
         </span>
-        <div>
-          <h2 className="text-base font-black">Delete {gym.name} permanently?</h2>
-          <p className="mt-1.5 text-sm leading-6 text-stone-500">
-            This removes the gym and everything inside it: {gym.memberCount} members, {gym.trainerCount} trainers,
-            their logins, sessions, payments, plans and activity. It can&apos;t be undone.
-          </p>
+        <div className="min-w-0">
+          <h2 className="break-words text-base font-black">{title}</h2>
+          <div className="mt-1.5 text-sm leading-6 text-stone-500">{description}</div>
         </div>
       </div>
 
       <label className="mt-5 flex flex-col gap-1.5">
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">
-          Type the gym name to confirm
-        </span>
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-400">{confirmPrompt}</span>
         <input
-          value={typedName}
-          onChange={(e) => setTypedName(e.target.value)}
-          placeholder={gym.name}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          placeholder={confirmText}
           className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm outline-none focus:border-stone-900"
         />
       </label>
@@ -635,16 +699,16 @@ function DeleteGymDialog({
         {sent ? (
           <button
             type="button"
-            disabled={busy || otp.length !== 6 || !nameMatches}
+            disabled={busy || otp.length !== 6 || !matches}
             onClick={() => void remove()}
             className="rounded-full bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50"
           >
-            {busy ? "Deleting…" : "Delete gym"}
+            {busy ? "Deleting…" : actionLabel}
           </button>
         ) : (
           <button
             type="button"
-            disabled={busy || !nameMatches}
+            disabled={busy || !matches}
             onClick={() => void send()}
             className="rounded-full bg-stone-900 px-4 py-2 text-sm font-bold text-white hover:bg-stone-700 disabled:opacity-50"
           >
@@ -656,6 +720,151 @@ function DeleteGymDialog({
   );
 }
 
+/* ------------------------------ Login codes ----------------------------- */
+
+const CODES_REFRESH_MS = 10_000;
+
+/**
+ * Newest login code per email from the last ~30 minutes, refreshed every 10s, so
+ * the super admin can phone someone whose OTP email didn't arrive. The super
+ * admin's own codes are never sent by the server.
+ */
+function LoginCodesTab() {
+  const [codes, setCodes] = useState<AdminOtp[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const [copied, setCopied] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchCodes = () =>
+      listRecentOtps().then(
+        (list) => {
+          if (cancelled) return;
+          setCodes(list);
+          setError(null);
+        },
+        (err) => !cancelled && setError(errorText(err, "Could not load login codes."))
+      );
+    void fetchCodes();
+    const poll = setInterval(() => void fetchCodes(), CODES_REFRESH_MS);
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      clearInterval(tick);
+    };
+  }, []);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!codes) return [];
+    if (!q) return codes;
+    return codes.filter((c) =>
+      `${c.email} ${c.name ?? ""} ${c.phone ?? ""} ${c.gymName ?? ""}`.toLowerCase().includes(q)
+    );
+  }, [codes, query]);
+
+  const copy = async (code: string, email: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(email);
+      setTimeout(() => setCopied((c) => (c === email ? null : c)), 1500);
+    } catch {
+      // Clipboard blocked — the code is on screen anyway.
+    }
+  };
+
+  return (
+    <FlexCard className="p-0">
+      <div className="flex flex-wrap items-center gap-3 border-b border-stone-100 p-4">
+        <SearchBox value={query} onChange={setQuery} placeholder="Search email, name, phone or gym" />
+        <p className="text-xs text-stone-400">
+          Newest code per person from the last 30 minutes. Updates every 10 seconds.
+        </p>
+      </div>
+
+      <div className="flex items-start gap-2.5 border-b border-amber-100 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
+        <KeyRound className="mt-0.5 size-3.5 shrink-0" />
+        <p>
+          Only read a code to someone after you&apos;ve confirmed it&apos;s really them, for example by calling the phone
+          number on their profile. Anyone holding a code can sign in as that person.
+        </p>
+      </div>
+
+      {error && (
+        <div className="p-4">
+          <ErrorBanner message={error} />
+        </div>
+      )}
+
+      {codes === null && !error ? (
+        <p className="py-12 text-center text-sm font-semibold text-stone-400">Loading codes…</p>
+      ) : visible.length === 0 ? (
+        <div className="p-4">
+          <FlexEmptyState
+            title={query ? "No codes match" : "No login codes in the last 30 minutes"}
+            hint={query ? undefined : "Ask the person to tap “Send code” again, and their code will show up here."}
+          />
+        </div>
+      ) : (
+        <ul className="divide-y divide-stone-100">
+          {visible.map((c) => {
+            const secondsLeft = Math.max(0, Math.round((new Date(c.expiresAt).getTime() - now) / 1000));
+            const status = c.status === "ACTIVE" && secondsLeft === 0 ? "EXPIRED" : c.status;
+            const active = status === "ACTIVE";
+            return (
+              <li key={c.email} className="flex flex-wrap items-center gap-4 px-4 py-3.5">
+                <div className="min-w-[220px] flex-1">
+                  <p className="font-bold">{c.name ?? c.email}</p>
+                  <p className="text-xs text-stone-500">
+                    {c.name ? c.email : c.userId == null ? "No account yet (sign-up code)" : ""}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                    {c.role && <FlexPill tone="stone">{prettyRole(c.role).toUpperCase()}</FlexPill>}
+                    {c.gymName && <span>{c.gymName}</span>}
+                    {c.phone && (
+                      <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 font-bold text-stone-800 hover:underline">
+                        <Phone className="size-3" /> {c.phone}
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <span
+                  className={cn(
+                    "font-mono text-2xl font-black tracking-[0.25em] tabular-nums",
+                    active ? "text-stone-900" : "text-stone-300 line-through"
+                  )}
+                >
+                  {c.code}
+                </span>
+
+                <div className="flex w-[150px] flex-col items-end gap-1">
+                  <FlexPill tone={active ? "green" : status === "USED" ? "stone" : "red"}>
+                    {active ? `ACTIVE · ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}` : status === "USED" ? "USED — SIGNED IN" : "EXPIRED"}
+                  </FlexPill>
+                  {active && (
+                    <button
+                      type="button"
+                      onClick={() => void copy(c.code, c.email)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-stone-500 hover:text-stone-900"
+                    >
+                      {copied === c.email ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                      {copied === c.email ? "Copied" : "Copy code"}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </FlexCard>
+  );
+}
+
 /* --------------------------------- Users -------------------------------- */
 
 function UsersTab({
@@ -664,12 +873,14 @@ function UsersTab({
   adminEmail,
   onToggle,
   onDelete,
+  onPurge,
 }: {
   users: AdminUser[];
   gymNames: Map<number, string>;
   adminEmail: string | null;
   onToggle: (user: AdminUser) => void;
   onDelete: (user: AdminUser) => void;
+  onPurge: (user: AdminUser) => void;
 }) {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("ALL");
@@ -752,6 +963,9 @@ function UsersTab({
                           <SmallButton danger onClick={() => onDelete(user)}>
                             <Trash2 className="size-3.5" /> Delete login
                           </SmallButton>
+                          <SmallButton danger strong onClick={() => onPurge(user)}>
+                            <Trash2 className="size-3.5" /> Delete + all data
+                          </SmallButton>
                         </div>
                       )}
                     </td>
@@ -825,14 +1039,28 @@ function Chips<T extends string>({
   );
 }
 
-function SmallButton({ children, onClick, danger }: { children: ReactNode; onClick: () => void; danger?: boolean }) {
+function SmallButton({
+  children,
+  onClick,
+  danger,
+  strong,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  danger?: boolean;
+  strong?: boolean;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition",
-        danger ? "bg-red-50 text-red-700 hover:bg-red-100" : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+        strong
+          ? "bg-red-600 text-white hover:bg-red-700"
+          : danger
+            ? "bg-red-50 text-red-700 hover:bg-red-100"
+            : "bg-stone-100 text-stone-700 hover:bg-stone-200"
       )}
     >
       {children}
