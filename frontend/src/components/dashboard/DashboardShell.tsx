@@ -457,9 +457,19 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8">{children}</main>
-        <footer className="shrink-0 px-4 pb-5 sm:px-7 lg:px-9">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-5 sm:px-7 lg:px-9">
           <p className="text-[11px] text-[#a3a39a]">
             Version {BUILD_INFO.version} · Built {BUILD_INFO.builtAt}
+          </p>
+          <p className="text-[11px] text-[#a3a39a]">
+            {t.header.support}:{" "}
+            <a href="tel:+919746795137" className="font-semibold text-[#777770] hover:text-[#24241f]">
+              +91 97467 95137
+            </a>{" "}
+            ·{" "}
+            <a href="tel:+919526920286" className="font-semibold text-[#777770] hover:text-[#24241f]">
+              +91 95269 20286
+            </a>
           </p>
         </footer>
       </div>
