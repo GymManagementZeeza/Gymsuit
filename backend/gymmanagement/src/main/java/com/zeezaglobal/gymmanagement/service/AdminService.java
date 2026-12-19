@@ -185,7 +185,13 @@ public class AdminService {
             throw new BadRequestException("You cannot revoke your own access");
         }
         user.setEnabled(enabled);
-        return UserResponse.fromEntity(userRepository.save(user));
+        User saved = userRepository.save(user);
+        if (!enabled) {
+            // Kill the session too: no refresh, and the JWT filter rejects
+            // disabled users, so the current access token stops working now.
+            refreshTokenRepository.deleteAllByUserId(userId);
+        }
+        return UserResponse.fromEntity(saved);
     }
 
     /**
