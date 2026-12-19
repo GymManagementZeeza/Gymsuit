@@ -35,7 +35,9 @@ public class AuthRateLimiter {
     @Getter
     public enum Action {
         LOGIN(10, 60, Duration.ofMinutes(15)),
-        OTP_SEND(5, 30, Duration.ofHours(1)),
+        // Short window: when an OTP email is slow or lost, people retry — an hour-long
+        // lockout (seen 2026-12-19, "try again in 54 minutes") locks them out of login.
+        OTP_SEND(5, 30, Duration.ofMinutes(2)),
         OTP_VERIFY(5, 60, Duration.ofMinutes(10)),
         /** Public self-registration from a gym's QR link: many people can share one gym Wi-Fi address. */
         PUBLIC_REGISTER(5, 30, Duration.ofHours(1));
