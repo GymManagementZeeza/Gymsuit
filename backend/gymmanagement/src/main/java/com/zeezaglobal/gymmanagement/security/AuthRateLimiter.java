@@ -55,12 +55,16 @@ public class AuthRateLimiter {
     }
 
     // Atomic so a crash can't leave a counter without an expiry, which would block it forever.
+    // A TTL longer than the current window means the counter predates a window change
+    // (e.g. OTP_SEND 1 hour -> 2 minutes): cap it, so nobody stays blocked under the old window.
     private static final RedisScript<List> HIT_SCRIPT = RedisScript.of("""
             local count = redis.call('INCR', KEYS[1])
-            if count == 1 then
+            local ttl = redis.call('TTL', KEYS[1])
+            if count == 1 or ttl < 0 or ttl > tonumber(ARGV[1]) then
                 redis.call('EXPIRE', KEYS[1], ARGV[1])
+                ttl = tonumber(ARGV[1])
             end
-            return {count, redis.call('TTL', KEYS[1])}
+            return {count, ttl}
             """, List.class);
 
     private final StringRedisTemplate redis;
