@@ -96,7 +96,8 @@ class AdmsServiceTest {
         });
 
         mvc = MockMvcBuilders.standaloneSetup(
-                new AdmsController(new AdmsService(devices, punchRepo, checkInRepo, members, subscriptions, notifier),
+                new AdmsController(new AdmsService(devices, punchRepo, checkInRepo, members, subscriptions, notifier,
+                        mock(StaffAttendanceService.class)),
                         mock(DoorAccessService.class))).build();
     }
 

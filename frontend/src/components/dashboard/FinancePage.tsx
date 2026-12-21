@@ -25,7 +25,7 @@ type StaffRow = {
   personId: number;
   firstName: string;
   lastName: string;
-  role: "Trainer" | "Manager";
+  role: "Trainer" | "Staff";
   compensation: TrainerCompensation | ManagerCompensation | null;
   accruedThisMonth: number | null;
   paidThisMonth: boolean;
@@ -89,7 +89,7 @@ export default function FinancePage() {
               personId: manager.id,
               firstName: manager.firstName,
               lastName: manager.lastName,
-              role: "Manager" as const,
+              role: "Staff" as const,
               compensation,
               accruedThisMonth: monthTx.length ? monthTx.reduce((sum, t) => sum + t.amount, 0) : null,
               paidThisMonth: monthTx.length > 0,
@@ -162,7 +162,7 @@ export default function FinancePage() {
         <FlexStatCard
           label="Staff with pay set"
           value={`${withPay.length} / ${rows.length}`}
-          detail="trainers & managers"
+          detail="trainers & staff"
           variant="amber"
           icon={<CreditCard className="size-5" />}
         />
@@ -176,7 +176,7 @@ export default function FinancePage() {
         {error && <p className="mt-3 text-sm font-semibold text-red-600">{error}</p>}
         {!loading && rows.length === 0 && !error && (
           <div className="mt-4">
-            <FlexEmptyState title="No trainers or managers yet." />
+            <FlexEmptyState title="No trainers or staff yet." />
           </div>
         )}
         <div className="mt-4 hidden overflow-x-auto rounded-2xl md:block">

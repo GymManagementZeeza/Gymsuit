@@ -41,6 +41,7 @@ public class AdmsService {
     private final MemberRepository memberRepository;
     private final MemberSubscriptionRepository subscriptionRepository;
     private final ExpiredScanNotifier expiredScanNotifier;
+    private final StaffAttendanceService staffAttendanceService;
 
     /** Looks up a registered device and records that it is alive. Empty for unknown serial numbers. */
     @Transactional
@@ -87,6 +88,15 @@ public class AdmsService {
             if (scan.time().isBefore(device.getCreatedAt())
                     || scan.time().isAfter(latestPlausible)
                     || punchRepository.existsByDeviceIdAndPinAndPunchTime(device.getId(), scan.pin(), scan.time())) {
+                continue;
+            }
+            // Staff (owner, managers, trainers) scan under a staff PIN: log the scan, record their visit.
+            if (staffAttendanceService.recordScan(device.getGym(), scan.pin(), scan.time())) {
+                DevicePunch staffPunch = new DevicePunch();
+                staffPunch.setDeviceId(device.getId());
+                staffPunch.setPin(scan.pin());
+                staffPunch.setPunchTime(scan.time());
+                punchRepository.save(staffPunch);
                 continue;
             }
             Member member = findMember(scan.pin(), device.getGym().getId()).orElse(null);

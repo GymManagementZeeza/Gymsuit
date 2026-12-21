@@ -185,7 +185,7 @@ export default function SuperAdminDashboard() {
     setConfirm({
       title: `Delete the login for ${user.email}?`,
       description:
-        "This permanently removes the login and its sessions. Their member, trainer or manager records and their gym data stay. This can't be undone — disabling is usually the better choice.",
+        "This permanently removes the login and its sessions. Their member, trainer or staff records and their gym data stay. This can't be undone — disabling is usually the better choice.",
       label: "Delete login",
       danger: true,
       run: async () => {
@@ -368,7 +368,7 @@ export default function SuperAdminDashboard() {
               <ul className="mt-1.5 list-disc pl-5">
                 <li>their login and every session</li>
                 <li>their member records in every gym, with payments and subscriptions</li>
-                <li>their trainer or manager record (assigned members are unassigned)</li>
+                <li>their trainer or staff record (assigned members are unassigned)</li>
                 <li>food, workouts, health and sync data, challenges, badges and points</li>
               </ul>
               <p className="mt-1.5">

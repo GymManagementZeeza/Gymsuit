@@ -13,6 +13,7 @@ import { listGymPayments } from "@/lib/memberPayments";
 import { listCurrentSubscriptions, type MemberSubscription } from "@/lib/memberSubscriptions";
 import { BUILD_INFO } from "@/generated/build-info";
 import RegistrationQrModal from "@/components/dashboard/RegistrationQrModal";
+import LiveFloorCard from "@/components/dashboard/LiveFloorCard";
 import {
   AlertTriangle,
   IndianRupee,
@@ -272,6 +273,8 @@ export default function DashboardOverview() {
           variant="red"
         />
       </section>
+
+      <LiveFloorCard />
 
       {/* Today's rush — check-in flow */}
       <section className="rounded-[1.75rem] bg-white p-5 shadow-[0_2px_16px_rgba(20,20,16,0.06)]">

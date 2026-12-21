@@ -20,7 +20,7 @@ const PREMIUM_FEATURES = [
   "Everything in Free",
   "Bulk add members from Excel",
   "Member registration QR code",
-  "Trainers & team access",
+  "Trainers & staff",
 ];
 
 export default function PlansPage() {

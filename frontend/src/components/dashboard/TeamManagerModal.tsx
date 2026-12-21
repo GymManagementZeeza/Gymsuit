@@ -19,7 +19,7 @@ import {
 
 const SCOPES: { value: ManagerAccessScope; label: string; description: string }[] = [
   { value: "FINANCE", label: "Finance & payroll", description: "Pay rates, payroll runs, and compensation for the whole team." },
-  { value: "SETTINGS", label: "Team & settings", description: "Gym profile, and inviting or removing other managers." },
+  { value: "SETTINGS", label: "Team & settings", description: "Gym profile, and inviting or removing other staff." },
   { value: "TRAINERS", label: "Trainers", description: "Add, edit, and remove trainers on the roster." },
 ];
 
@@ -123,7 +123,7 @@ export default function TeamManagerModal({
       await saveCompensation(saved.id, data);
       onSaved(saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this manager.");
+      setError(err instanceof Error ? err.message : "Could not save this staff member.");
       setLoading(false);
     }
   };
@@ -133,9 +133,9 @@ export default function TeamManagerModal({
       <div className="w-full max-w-lg border border-[#d8d8d1] bg-white">
         <div className="flex items-center justify-between border-b border-[#e5e5de] p-5">
           <div>
-            <p className="ledger-label">{isEdit ? "Edit manager" : "Team access"}</p>
+            <p className="ledger-label">{isEdit ? "Edit staff" : "Staff"}</p>
             <h2 className="mt-2 text-lg font-bold tracking-[-0.02em]">
-              {isEdit ? `${manager!.firstName} ${manager!.lastName}` : "Add a manager"}
+              {isEdit ? `${manager!.firstName} ${manager!.lastName}` : "Add staff"}
             </h2>
           </div>
           <button
@@ -250,7 +250,7 @@ export default function TeamManagerModal({
               disabled={loading}
               className="flex h-9 items-center gap-2 bg-[#c7f36a] px-4 text-xs font-bold text-[#25251f] transition hover:bg-[#d8ff8a] disabled:opacity-60"
             >
-              {loading ? "Saving…" : isEdit ? "Save changes" : "Add manager"}
+              {loading ? "Saving…" : isEdit ? "Save changes" : "Add staff"}
             </button>
           </div>
         </form>
