@@ -1,6 +1,6 @@
 "use client";
 
-/* People pages: members, trainers, and team access in the FLEX light-mode card language. */
+/* People pages: members, trainers, and staff in the FLEX light-mode card language. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
@@ -22,6 +22,8 @@ import InvoiceModal from "@/components/dashboard/InvoiceModal";
 import RegistrationQrModal from "@/components/dashboard/RegistrationQrModal";
 import NotifyModal from "@/components/dashboard/NotifyModal";
 import FingerprintModal from "@/components/dashboard/FingerprintModal";
+import StaffDetailModal from "@/components/dashboard/StaffDetailModal";
+import StaffAttendanceReportModal from "@/components/dashboard/StaffAttendanceReportModal";
 import PaymentCountdownBar from "@/components/dashboard/PaymentCountdownBar";
 import ErrorBanner from "@/components/dashboard/ErrorBanner";
 import { useSession } from "@/hooks/useSession";
@@ -39,7 +41,7 @@ import TeamManagerModal from "@/components/dashboard/TeamManagerModal";
 import TrainerFormModal from "@/components/dashboard/TrainerFormModal";
 import TrainerPayModal from "@/components/dashboard/TrainerPayModal";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
-import { Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock, Crown, Ellipsis } from "lucide-react";
+import { ClipboardList, Search, Plus, ShieldCheck, Award, UserRoundPlus, BellRing, WalletCards, AlertTriangle, Phone, Mail, MessageCircle, ChevronLeft, ChevronRight, QrCode, Upload, Lock, Crown, Ellipsis } from "lucide-react";
 
 function initials(firstName: string, lastName: string) {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase();
@@ -171,7 +173,7 @@ function DangerRowAction({ children, onClick }: { children: React.ReactNode; onC
   );
 }
 
-/* Shown instead of a Premium-only page (trainers, team access) on a free gym. */
+/* Shown instead of a Premium-only page (trainers, staff) on a free gym. */
 function PremiumLockedCard({ feature, description }: { feature: string; description: string }) {
   const router = useRouter();
   return (
@@ -199,8 +201,8 @@ export default function PeoplePage() {
   const session = useSession();
   const trainerMode = pathname === "/dashboard/trainers";
   const accessMode = pathname === "/dashboard/team-access";
-  const title = accessMode ? "Assign access with intent." : trainerMode ? "Your coaching team." : "People who move here.";
-  const eyebrow = accessMode ? "Accounts & access" : trainerMode ? "People · Trainers" : "People · Members";
+  const title = accessMode ? "Your gym staff." : trainerMode ? "Your coaching team." : "People who move here.";
+  const eyebrow = accessMode ? "People · Staff" : trainerMode ? "People · Trainers" : "People · Members";
   const description = accessMode
     ? "Manage gym roles without blurring responsibilities across locations."
     : trainerMode
@@ -261,6 +263,44 @@ function isExpiredSubscription(subscription?: MemberSubscription): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return end < today.getTime();
+}
+
+/** Whole days since the plan ended, or null when the member has no plan end date. 0 or less means not overdue. */
+function daysOverdue(subscription?: MemberSubscription): number | null {
+  if (!subscription?.currentPeriodEnd) return null;
+  const end = new Date(`${subscription.currentPeriodEnd}T00:00:00`).getTime();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((today.getTime() - end) / 86_400_000);
+}
+
+const DUE_FILTERS = [
+  { value: "ALL", label: "Any due date" },
+  { value: "CURRENT", label: "Not overdue" },
+  { value: "OVERDUE", label: "Overdue (any)" },
+  { value: "OVERDUE_1_30", label: "Overdue 1–30 days" },
+  { value: "OVERDUE_31_90", label: "Overdue 31–90 days" },
+  { value: "OVERDUE_90", label: "Overdue 90+ days" },
+  { value: "HIDE_LONG", label: "Hide overdue 90+ days" },
+] as const;
+
+function matchesDueFilter(filter: string, overdue: number | null): boolean {
+  switch (filter) {
+    case "CURRENT":
+      return overdue !== null && overdue <= 0;
+    case "OVERDUE":
+      return overdue !== null && overdue > 0;
+    case "OVERDUE_1_30":
+      return overdue !== null && overdue >= 1 && overdue <= 30;
+    case "OVERDUE_31_90":
+      return overdue !== null && overdue >= 31 && overdue <= 90;
+    case "OVERDUE_90":
+      return overdue !== null && overdue > 90;
+    case "HIDE_LONG":
+      return overdue === null || overdue <= 90;
+    default:
+      return true;
+  }
 }
 
 /** The subscription an invoice should bill: the pending plan first, else the expired one. */
@@ -493,6 +533,7 @@ function MembersPanel() {
   const [latestPaidByMember, setLatestPaidByMember] = useState<Record<number, MemberPayment>>({});
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [selectedPlanFilter, setSelectedPlanFilter] = useState("ALL");
+  const [dueFilter, setDueFilter] = useState("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
   const [gym, setGym] = useState<Gym | null>(null);
@@ -627,6 +668,8 @@ function MembersPanel() {
       const sub = subscriptionsByMember[m.id];
       const pending = pendingByMember[m.id];
 
+      if (!matchesDueFilter(dueFilter, daysOverdue(sub))) return false;
+
       if (selectedPlanFilter === "ALL") return true;
       if (selectedPlanFilter === "NO_PLAN") return !sub && !pending;
       return sub?.planName === selectedPlanFilter || pending?.planName === selectedPlanFilter;
@@ -644,7 +687,7 @@ function MembersPanel() {
       if (expiryB) return 1;
       return `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`);
     });
-  }, [members, query, selectedPlanFilter, subscriptionsByMember, pendingByMember]);
+  }, [members, query, selectedPlanFilter, dueFilter, subscriptionsByMember, pendingByMember]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const startIndex = (currentPage - 1) * PAGE_SIZE;
@@ -704,6 +747,21 @@ function MembersPanel() {
             {plans.map((p) => (
               <option key={p.id} value={p.name}>
                 {p.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={dueFilter}
+            onChange={(e) => {
+              setDueFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            aria-label="Filter by due date"
+            className="h-10 rounded-full border border-stone-200 bg-white px-4 text-xs font-bold text-stone-800 outline-none transition focus:border-stone-900"
+          >
+            {DUE_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
               </option>
             ))}
           </select>
@@ -1151,6 +1209,8 @@ function TrainerPanel({ gym }: { gym: Gym | null }) {
   const [modalState, setModalState] = useState<"closed" | "create" | Trainer>("closed");
   const [removingTrainer, setRemovingTrainer] = useState<Trainer | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [detailTrainer, setDetailTrainer] = useState<Trainer | null>(null);
+  const [devices, setDevices] = useState<AttendanceDevice[]>([]);
 
   const canManage =
     currentUser?.role === "OWNER" || (currentUser?.role === "MANAGER" && currentUser.managerScopes.includes("TRAINERS"));
@@ -1169,6 +1229,9 @@ function TrainerPanel({ gym }: { gym: Gym | null }) {
       .then(setTrainers)
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load the trainer roster."))
       .finally(() => setLoading(false));
+    listAttendanceDevices(gymId)
+      .then(setDevices)
+      .catch(() => setDevices([]));
   }, [gymId]);
 
   const handleSaved = (trainer: Trainer) => {
@@ -1242,7 +1305,16 @@ function TrainerPanel({ gym }: { gym: Gym | null }) {
               </div>
             ))}
           {trainers.map((trainer, index) => (
-            <div className="flex flex-wrap items-center gap-4 p-5" key={trainer.id}>
+            <div
+              className="flex cursor-pointer flex-wrap items-center gap-4 p-5 transition hover:bg-stone-50"
+              key={trainer.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => setDetailTrainer(trainer)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target === e.currentTarget) setDetailTrainer(trainer);
+              }}
+            >
               {trainer.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- gym-provided URL, not a static asset
                 <img src={trainer.imageUrl} alt={`${trainer.firstName} ${trainer.lastName}`} className="size-14 shrink-0 rounded-2xl object-cover" />
@@ -1263,7 +1335,7 @@ function TrainerPanel({ gym }: { gym: Gym | null }) {
                 </div>
               </div>
               {canManage && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   <RowAction onClick={() => setModalState(trainer)}>Edit</RowAction>
                   <DangerRowAction onClick={() => setRemovingTrainer(trainer)}>Remove</DangerRowAction>
                 </div>
@@ -1283,9 +1355,55 @@ function TrainerPanel({ gym }: { gym: Gym | null }) {
         </p>
         <p className="mt-3 text-sm leading-relaxed text-stone-500">
           Members choose a trainer from their own dashboard, or you can assign one directly from the member
-          directory. {canManage ? "You can add, edit, or remove trainers here." : "Ask an owner or a manager with trainer access to change the roster."}
+          directory. {canManage ? "You can add, edit, or remove trainers here." : "Ask an owner or a staff member with trainer access to change the roster."}
         </p>
       </FlexCard>
+
+      {detailTrainer && gymId && (
+        <StaffDetailModal
+          gymId={gymId}
+          person={detailTrainer}
+          roleLabel="Trainer"
+          fields={[
+            { label: "Phone", value: detailTrainer.phone },
+            { label: "Email", value: detailTrainer.email },
+            { label: "Specialization", value: detailTrainer.specialization },
+            { label: "Bio", value: detailTrainer.bio },
+            { label: "Hired on", value: detailTrainer.hireDate },
+            { label: "Certificate", value: detailTrainer.certificateUrl ? "View certificate" : null, href: detailTrainer.certificateUrl ?? undefined },
+          ]}
+          fingerprintPerson={{ type: "TRAINER", id: detailTrainer.id }}
+          devices={devices}
+          payable={
+            canSetPay && gym?.plan !== "FREE"
+              ? {
+                  id: detailTrainer.id,
+                  firstName: detailTrainer.firstName,
+                  lastName: detailTrainer.lastName,
+                  role: "Trainer",
+                  subtitle: detailTrainer.specialization ?? undefined,
+                }
+              : undefined
+          }
+          onEdit={
+            canManage
+              ? () => {
+                  setModalState(detailTrainer);
+                  setDetailTrainer(null);
+                }
+              : undefined
+          }
+          onRemove={
+            canManage
+              ? () => {
+                  setRemovingTrainer(detailTrainer);
+                  setDetailTrainer(null);
+                }
+              : undefined
+          }
+          onClose={() => setDetailTrainer(null)}
+        />
+      )}
 
       {modalState !== "closed" && gymId && (
         <TrainerFormModal
@@ -1325,6 +1443,12 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
   const [removing, setRemoving] = useState(false);
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
   const [trainers, setTrainers] = useState<Trainer[]>([]);
+  const canPayStaff =
+    currentUser?.role === "OWNER" || (currentUser?.role === "MANAGER" && currentUser.managerScopes.includes("FINANCE"));
+  const [reportOpen, setReportOpen] = useState(false);
+  const canSeeReport = currentUser?.role === "OWNER" || currentUser?.role === "MANAGER";
+  const [detailManager, setDetailManager] = useState<TeamManager | null>(null);
+  const [detailTrainer, setDetailTrainer] = useState<Trainer | null>(null);
   const [fingerprintStaff, setFingerprintStaff] = useState<{
     type: "MANAGER" | "TRAINER";
     id: number;
@@ -1368,7 +1492,7 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
       setManagers((prev) => prev.filter((m) => m.id !== removingManager.id));
       setRemovingManager(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not remove this manager.");
+      setError(err instanceof Error ? err.message : "Could not remove this staff member.");
     } finally {
       setRemoving(false);
     }
@@ -1377,8 +1501,8 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
   if (gym !== null && gym.plan !== "PREMIUM") {
     return (
       <PremiumLockedCard
-        feature="Team access"
-        description="Invite managers and control who can do what — on the Premium plan."
+        feature="Staff"
+        description="Invite staff and control who can do what — on the Premium plan."
       />
     );
   }
@@ -1391,11 +1515,18 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-stone-500">Role directory</p>
             <h2 className="mt-1 text-lg font-black tracking-tight text-stone-900">Access follows the gym</h2>
           </div>
-          {isOwner && (
-            <FlexButton variant="lime" onClick={() => setModalState("create")}>
-              <UserRoundPlus className="size-4" /> Add manager
-            </FlexButton>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {canSeeReport && (
+              <FlexButton variant="ghost" onClick={() => setReportOpen(true)}>
+                <ClipboardList className="size-4" /> Attendance report
+              </FlexButton>
+            )}
+            {isOwner && (
+              <FlexButton variant="lime" onClick={() => setModalState("create")}>
+                <UserRoundPlus className="size-4" /> Add staff
+              </FlexButton>
+            )}
+          </div>
         </div>
 
         {error && (
@@ -1424,7 +1555,7 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
                       type: currentUser.managerId ? "MANAGER" : "TRAINER",
                       id: (currentUser.managerId ?? currentUser.trainerId) as number,
                       name: currentUser.displayName,
-                      idLabel: `Fingerprint · ${currentUser.role === "OWNER" ? "Owner" : currentUser.role === "TRAINER" ? "Trainer" : "Manager"}`,
+                      idLabel: `Fingerprint · ${currentUser.role === "OWNER" ? "Owner" : currentUser.role === "TRAINER" ? "Trainer" : "Staff"}`,
                     })
                   }
                 >
@@ -1445,14 +1576,23 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
           {!loading && managers.length === 0 && (
             <div className="p-5">
               <FlexEmptyState
-                title="No managers yet."
+                title="No staff yet."
                 hint={isOwner ? "Add one by email to share ownership of daily operations." : undefined}
               />
             </div>
           )}
 
           {managers.map((manager) => (
-            <div className="flex flex-wrap items-center gap-3 p-4" key={manager.id}>
+            <div
+              className="flex cursor-pointer flex-wrap items-center gap-3 p-4 transition hover:bg-stone-50"
+              key={manager.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => setDetailManager(manager)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target === e.currentTarget) setDetailManager(manager);
+              }}
+            >
               <div className="grid size-10 shrink-0 place-items-center rounded-full bg-stone-100 text-[10px] font-bold text-stone-700">
                 {initials(manager.firstName, manager.lastName)}
               </div>
@@ -1463,21 +1603,7 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
                 <p className="mt-1 truncate text-xs text-stone-500">{manager.email}</p>
               </div>
               <FlexPill tone="stone">{scopeSummary(manager.scopes)}</FlexPill>
-              <div className="flex shrink-0 items-center gap-2">
-                {devices.length > 0 && (
-                  <RowAction
-                    onClick={() =>
-                      setFingerprintStaff({
-                        type: "MANAGER",
-                        id: manager.id,
-                        name: `${manager.firstName} ${manager.lastName}`,
-                        idLabel: "Fingerprint · Manager",
-                      })
-                    }
-                  >
-                    Fingerprint
-                  </RowAction>
-                )}
+              <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
                 {isOwner && (
                   <>
                     <RowAction onClick={() => setModalState(manager)}>Edit</RowAction>
@@ -1498,7 +1624,16 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
           )}
 
           {trainers.map((trainer) => (
-            <div className="flex flex-wrap items-center gap-3 p-4" key={`trainer-${trainer.id}`}>
+            <div
+              className="flex cursor-pointer flex-wrap items-center gap-3 p-4 transition hover:bg-stone-50"
+              key={`trainer-${trainer.id}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setDetailTrainer(trainer)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target === e.currentTarget) setDetailTrainer(trainer);
+              }}
+            >
               <div className="grid size-10 shrink-0 place-items-center rounded-full bg-stone-100 text-[10px] font-bold text-stone-700">
                 {initials(trainer.firstName, trainer.lastName)}
               </div>
@@ -1509,20 +1644,6 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
                 <p className="mt-1 truncate text-xs text-stone-500">{trainer.specialization ?? "Trainer"}</p>
               </div>
               <FlexPill tone="stone">Trainer</FlexPill>
-              {devices.length > 0 && (
-                <RowAction
-                  onClick={() =>
-                    setFingerprintStaff({
-                      type: "TRAINER",
-                      id: trainer.id,
-                      name: `${trainer.firstName} ${trainer.lastName}`,
-                      idLabel: "Fingerprint · Trainer",
-                    })
-                  }
-                >
-                  Fingerprint
-                </RowAction>
-              )}
             </div>
           ))}
         </div>
@@ -1541,6 +1662,79 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
           and attendance — grant finance or settings access only where you want it.
         </p>
       </FlexCard>
+
+      {reportOpen && gymId && <StaffAttendanceReportModal gymId={gymId} onClose={() => setReportOpen(false)} />}
+
+      {detailManager && gymId && (
+        <StaffDetailModal
+          gymId={gymId}
+          person={detailManager}
+          roleLabel="Staff"
+          fields={[
+            { label: "Email", value: detailManager.email },
+            { label: "Phone", value: detailManager.phone },
+            { label: "Access", value: scopeSummary(detailManager.scopes) },
+          ]}
+          fingerprintPerson={{ type: "MANAGER", id: detailManager.id }}
+          devices={devices}
+          payable={
+            canPayStaff
+              ? {
+                  id: detailManager.id,
+                  firstName: detailManager.firstName,
+                  lastName: detailManager.lastName,
+                  role: "Staff",
+                  subtitle: detailManager.email,
+                }
+              : undefined
+          }
+          onEdit={
+            isOwner
+              ? () => {
+                  setModalState(detailManager);
+                  setDetailManager(null);
+                }
+              : undefined
+          }
+          onRemove={
+            isOwner
+              ? () => {
+                  setRemovingManager(detailManager);
+                  setDetailManager(null);
+                }
+              : undefined
+          }
+          onClose={() => setDetailManager(null)}
+        />
+      )}
+
+      {detailTrainer && gymId && (
+        <StaffDetailModal
+          gymId={gymId}
+          person={detailTrainer}
+          roleLabel="Trainer"
+          fields={[
+            { label: "Phone", value: detailTrainer.phone },
+            { label: "Email", value: detailTrainer.email },
+            { label: "Specialization", value: detailTrainer.specialization },
+            { label: "Hired on", value: detailTrainer.hireDate },
+          ]}
+          fingerprintPerson={{ type: "TRAINER", id: detailTrainer.id }}
+          devices={devices}
+          payable={
+            canPayStaff
+              ? {
+                  id: detailTrainer.id,
+                  firstName: detailTrainer.firstName,
+                  lastName: detailTrainer.lastName,
+                  role: "Trainer",
+                  subtitle: detailTrainer.specialization ?? undefined,
+                }
+              : undefined
+          }
+          onClose={() => setDetailTrainer(null)}
+        />
+      )}
 
       {fingerprintStaff && gymId && devices.length > 0 && (
         <FingerprintModal
@@ -1564,7 +1758,7 @@ function AccessPanel({ gym }: { gym: Gym | null }) {
 
       {removingManager && (
         <ConfirmDialog
-          title="Remove manager?"
+          title="Remove staff?"
           description={`${removingManager.firstName} ${removingManager.lastName} will lose access to this gym's dashboard immediately.`}
           confirmLabel={removing ? "Removing…" : "Remove"}
           onConfirm={handleRemove}

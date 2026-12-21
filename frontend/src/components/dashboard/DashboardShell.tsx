@@ -52,17 +52,19 @@ function buildNavGroups(t: Dictionary): { label: string; items: NavItem[] }[] {
         { label: t.nav.teamAccess, href: "/dashboard/team-access", icon: ShieldCheck, premium: true },
       ],
     },
-    {
-      label: t.nav.groups.training,
-      items: [
-        { label: t.nav.sessionRequests, href: "/dashboard/session-requests", icon: BookOpenCheck },
-        { label: t.nav.schedule, href: "/dashboard/schedule", icon: CalendarCheck2 },
-      ],
-    },
-    {
-      label: t.nav.groups.operations,
-      items: [{ label: t.nav.liveFloor, href: "/dashboard/live-floor", icon: Gauge }],
-    },
+    // Hidden for now: session requests and schedule (pages still exist).
+    // {
+    //   label: t.nav.groups.training,
+    //   items: [
+    //     { label: t.nav.sessionRequests, href: "/dashboard/session-requests", icon: BookOpenCheck },
+    //     { label: t.nav.schedule, href: "/dashboard/schedule", icon: CalendarCheck2 },
+    //   ],
+    // },
+    // Live floor moved to a card on the overview page (the /dashboard/live-floor route still exists).
+    // {
+    //   label: t.nav.groups.operations,
+    //   items: [{ label: t.nav.liveFloor, href: "/dashboard/live-floor", icon: Gauge }],
+    // },
     {
       label: t.nav.groups.hardware,
       items: [{ label: t.nav.attendance, href: "/dashboard/attendance", icon: LockKeyhole }],

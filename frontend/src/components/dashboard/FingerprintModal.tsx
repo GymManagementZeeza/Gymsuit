@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import EnrollFingerprint, { type FingerprintPerson } from "@/components/dashboard/EnrollFingerprint";
 import type { AttendanceDevice } from "@/lib/attendanceDevices";
 
-/** Enroll or delete a person's fingerprint on the gym's attendance device: a member, or staff from team access. */
+/** Enroll or delete a person's fingerprint on the gym's attendance device: a member, or staff. */
 export default function FingerprintModal({
   gymId,
   person,

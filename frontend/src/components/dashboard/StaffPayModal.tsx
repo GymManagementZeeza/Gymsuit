@@ -15,7 +15,7 @@ export type PayableStaff = {
   id: number;
   firstName: string;
   lastName: string;
-  role: "Trainer" | "Manager";
+  role: "Trainer" | "Staff";
   subtitle?: string;
 };
 
@@ -74,7 +74,7 @@ function PayForm({
         currency,
         paymentMethod,
         trainerId: staff.role === "Trainer" ? staff.id : undefined,
-        managerId: staff.role === "Manager" ? staff.id : undefined,
+        managerId: staff.role === "Staff" ? staff.id : undefined,
         occurredOn,
         notes,
       });
@@ -229,7 +229,7 @@ export default function StaffPayModal({
         ) : (
           <>
             {staff.length === 0 && (
-              <p className="p-8 text-center text-sm text-[#76766f]">No trainers or managers yet — add one first.</p>
+              <p className="p-8 text-center text-sm text-[#76766f]">No trainers or staff yet — add one first.</p>
             )}
             <div className="divide-y divide-[#ebebe5]">
               {staff.map((person) => {

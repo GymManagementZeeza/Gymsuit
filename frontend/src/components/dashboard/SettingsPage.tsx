@@ -13,7 +13,7 @@ import { useSession } from "@/hooks/useSession";
 import { getGym, type Gym } from "@/lib/gyms";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { LOCALES, type Dictionary, type Locale } from "@/lib/i18n/dictionaries";
-import { BellRing, Building2, Check, CreditCard, Image as ImageIcon, Languages, LockKeyhole, QrCode, Save, UsersRound, Wallet } from "lucide-react";
+import { Building2, CreditCard, Languages, LockKeyhole, QrCode, Save, Wallet } from "lucide-react";
 
 function gymProfileSummary(gym: Gym, t: Dictionary) {
   const parts = [gym.addressLine, gym.city, gym.phone, gym.email].filter(Boolean);
@@ -78,12 +78,6 @@ export default function SettingsPage() {
   }, [gymId, t]);
 
   const languageName = locale === "ml" ? t.settings.malayalam : t.settings.english;
-
-  const otherSettings = [
-    { icon: ImageIcon, title: t.settings.branding, text: t.settings.brandingText, action: t.settings.manageBranding, status: t.settings.updated },
-    { icon: UsersRound, title: t.settings.rolesAccess, text: t.settings.rolesAccessText, action: t.settings.reviewRoles, status: t.settings.rolesCount },
-    { icon: BellRing, title: t.settings.notifications, text: t.settings.notificationsText, action: t.settings.editAlerts, status: t.settings.alertsEnabled },
-  ];
 
   return (
     <div className="page-enter space-y-6">
@@ -216,24 +210,6 @@ export default function SettingsPage() {
               </div>
               <LanguageToggle />
             </div>
-
-            {otherSettings.map((item) => (
-              <div className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center" key={item.title}>
-                <FlexIconBadge>
-                  <item.icon className="size-5" />
-                </FlexIconBadge>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-bold text-stone-900">{item.title}</p>
-                    <FlexPill tone={item.status === "Setup" ? "amber" : "green"}>{item.status}</FlexPill>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-stone-500">{item.text}</p>
-                </div>
-                <button type="button" className={ghostButtonClass}>
-                  {item.action}
-                </button>
-              </div>
-            ))}
           </div>
         </FlexCard>
 
@@ -252,12 +228,6 @@ export default function SettingsPage() {
           <p className="mt-4 text-xs font-medium leading-relaxed text-stone-800/80">
             {t.settings.asideText}
           </p>
-          <div className="mt-auto pt-7">
-            <FlexButton variant="dark">
-              <Check className="size-3.5" />
-              {t.settings.auditLog}
-            </FlexButton>
-          </div>
         </section>
       </div>
 
