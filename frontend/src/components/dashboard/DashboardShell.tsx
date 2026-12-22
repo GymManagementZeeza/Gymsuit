@@ -11,6 +11,7 @@ import { getCurrentUser } from "@/lib/users";
 import { listSessionRequests } from "@/lib/sessionRequests";
 import ConfirmDialog from "@/components/dashboard/ConfirmDialog";
 import NotificationSheet from "@/components/dashboard/NotificationSheet";
+import { LightString, SantaHat, Snowfall } from "@/components/dashboard/ChristmasDecor";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { BUILD_INFO } from "@/generated/build-info";
@@ -144,7 +145,7 @@ function NavContent({
     <>
       <div className="p-4 pb-3">
         <Link href="/dashboard" onClick={onNavigate} className="flex items-center gap-3 rounded-2xl px-2 py-2 transition hover:bg-stone-100">
-          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-stone-100">
+          <span className="relative grid size-10 shrink-0 place-items-center rounded-2xl bg-stone-100">
             <Image
               src="/GymSuit_logo_package/01-icon-brand.png"
               alt=""
@@ -152,9 +153,12 @@ function NavContent({
               height={28}
               className="size-7 object-contain"
             />
+            <SantaHat className="-right-3 -top-4 w-8 rotate-[18deg] drop-shadow-sm" />
           </span>
           <div>
-            <p className="text-[15px] font-black tracking-tight text-stone-900">GymSuite</p>
+            <p className="text-[15px] font-black tracking-tight text-stone-900">
+              GymSuite <span aria-hidden="true">🎄</span>
+            </p>
             <p className="mono mt-0.5 text-[9px] tracking-[0.14em] text-stone-400">{t.nav.operationsTag.toUpperCase()}</p>
           </div>
         </Link>
@@ -390,7 +394,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f6f6f0] text-[#24241f]">
+    <div className="xmas flex min-h-screen bg-[#f6f6f0] text-[#24241f]">
+      <Snowfall />
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-stone-200/70 bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
           navOpen ? "translate-x-0" : "-translate-x-full"
@@ -420,7 +425,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-[#e1e1da] bg-[#f6f6f0]/90 px-4 backdrop-blur-sm sm:px-7">
+        <header className="relative flex h-16 shrink-0 items-center justify-between border-b border-[#e1e1da] bg-[#f6f6f0]/90 px-4 backdrop-blur-sm sm:px-7">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -445,7 +450,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               <Bell className="size-4" />
             </button>
             <button className="hidden items-center gap-2 bg-[#24241f] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#42423a] sm:flex">
-              <Landmark className="size-3.5 text-[#c7f36a]" /> {t.header.gymAdministration}
+              <Landmark className="size-3.5 text-[#f4c542]" /> {t.header.gymAdministration}
             </button>
             <button
               type="button"
@@ -457,6 +462,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               <LogOut className="size-4" />
             </button>
           </div>
+          <LightString />
         </header>
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-7 lg:px-9 lg:py-8">{children}</main>
         <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-5 sm:px-7 lg:px-9">
